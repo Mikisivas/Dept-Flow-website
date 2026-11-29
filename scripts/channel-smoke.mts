@@ -174,7 +174,7 @@ async function main(): Promise<number> {
     const template =
       flag("template") ?? process.env.WHATSAPP_ALERT_TEMPLATE ?? "eeas_alert";
 
-    const isDefaultNamedAlert = template === "eeas_alert";
+    const isDefaultNamedAlert = template.startsWith("eeas_alert"); // CHANGED
 
     return report(
       await sendWhatsApp({

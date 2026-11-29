@@ -140,10 +140,9 @@ export async function dispatchQueuedNotifications(
 
           variables: [notification.title, notification.body],
 
-          parameterNames:
-            template === "eeas_alert"
-              ? ["alert_title", "alert_detail"]
-              : undefined,
+          parameterNames: template.startsWith("eeas_alert") // CHANGED
+            ? ["alert_title", "alert_detail"]
+            : undefined,
         });
       }
 

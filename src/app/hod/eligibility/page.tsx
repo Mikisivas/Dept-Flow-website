@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ListChecks } from "lucide-react";
 import { loadEligibilityList } from "@/lib/data/hod";
-import { cn } from "@/lib/utils";
+import { loadAuthorizeAllPreview } from "@/lib/data/eligibility-all";
+import { CourseBar } from "./authorize-all";
 import { EligibilityList } from "./eligibility-list";
 
 export const metadata: Metadata = {
@@ -21,7 +21,10 @@ export default async function EligibilityPage({
   searchParams: Promise<{ course?: string }>;
 }) {
   const params = await searchParams;
-  const list = await loadEligibilityList(params.course);
+  const [list, preview] = await Promise.all([
+    loadEligibilityList(params.course),
+    loadAuthorizeAllPreview(),
+  ]);
 
   if (!list.course) {
     return (
@@ -46,29 +49,13 @@ export default async function EligibilityPage({
 
       {/* One list per course, so the course is a choice rather than something
           the screen assumes. Real links: an authorized list is a document
-          somebody will want to send. */}
-      <nav aria-label="Course" className="mt-4 flex flex-wrap gap-2">
-        {list.courses.map((course) => {
-          const active = course.courseId === list.course?.courseId;
-          return (
-            <Link
-              key={course.courseId}
-              href={`/hod/eligibility?course=${course.courseId}`}
-              aria-current={active ? "page" : undefined}
-              translate="no"
-              className={cn(
-                "rounded-full border px-3 py-1.5 text-[13px] font-medium",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]",
-                active
-                  ? "border-brand bg-brand text-[var(--on-brand)]"
-                  : "border-line text-slate hover:bg-surface-sunken",
-              )}
-            >
-              {course.code}
-            </Link>
-          );
-        })}
-      </nav>
+          somebody will want to send. "Authorize all" sits at the end of the
+          row, because it is an action on every course in it. */}
+      <CourseBar
+        courses={list.courses}
+        activeId={list.course.courseId}
+        preview={preview}
+      />
 
       <div className="mt-6">
         <EligibilityList

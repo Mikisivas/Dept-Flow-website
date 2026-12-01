@@ -151,6 +151,13 @@ export default async function PermitPage() {
                 </li>
               ))}
             </ul>
+
+            <Link
+              href="/disputes"
+              className="mt-4 inline-block rounded text-[14px] font-medium text-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
+            >
+              Raise a dispute
+            </Link>
           </section>
         ) : null}
       </div>

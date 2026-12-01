@@ -33,12 +33,15 @@ export default async function ProfilePage() {
         <dl className="divide-y divide-line">
           <Row label="Name" value={displayNameRegister(student)} />
           <Row label="Matric number" value={student.matricNo} monospace />
-          <Row label="Programme" value={programmeFromMatric(student.matricNo) ?? "—"} />
+          <Row
+            label="Programme"
+            value={programmeFromMatric(student.matricNo) ?? "—"}
+          />
           <Row label="Level" value={`${student.level} level`} />
         </dl>
         <p className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-muted">
-          These come from the department&apos;s register. If something is wrong, the department
-          office can correct it.
+          These come from the department&apos;s register. If something is wrong,
+          the department office can correct it.
         </p>
       </section>
 
@@ -52,7 +55,8 @@ export default async function ProfilePage() {
           />
         </dl>
         <p className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-muted">
-          Changing your number sends a code to the new one before it takes effect.
+          Changing your number sends a code to the new one before it takes
+          effect.
         </p>
       </section>
 
@@ -63,6 +67,9 @@ export default async function ProfilePage() {
         </Button>
         <Button asChild variant="secondary" className="justify-start">
           <Link href="/notifications">Your notifications</Link>
+        </Button>
+        <Button asChild variant="secondary" className="justify-start">
+          <Link href="/disputes">Dispute an attendance record</Link>
         </Button>
         <Button asChild variant="secondary" className="justify-start">
           <Link href="/privacy">Privacy notice</Link>
@@ -92,7 +99,11 @@ function Row({
       <div className="min-w-0">
         <dt className="text-[13px] text-muted">{label}</dt>
         <dd
-          className={monospace ? "mt-0.5 text-[15px] text-ink tabular" : "mt-0.5 text-[15px] text-ink"}
+          className={
+            monospace
+              ? "mt-0.5 text-[15px] text-ink tabular"
+              : "mt-0.5 text-[15px] text-ink"
+          }
           translate={monospace ? "no" : undefined}
         >
           {value}

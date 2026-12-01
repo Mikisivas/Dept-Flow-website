@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
+  Bell,
   BookOpen,
   CalendarDays,
   ClipboardList,
@@ -26,6 +27,12 @@ import {
 } from "lucide-react";
 import type { AppRole } from "@/lib/types";
 import { LogOutButton } from "@/components/log-out-button";
+import {
+  AlertBanner,
+  AlertBell,
+  StudentAlertsProvider,
+  UnreadCount,
+} from "@/components/student-alerts";
 import { UniversityLogo } from "@/components/university-logo";
 import { INSTITUTION } from "@/lib/institution";
 import { cn } from "@/lib/utils";
@@ -53,6 +60,13 @@ type NavItem = {
   icon: typeof House;
   /** Nav count badges are the only numbers in the shell. */
   count?: number;
+  /**
+   * In the sidebar only. The phone's bottom bar is already at five, its limit,
+   * and the bell in the top bar does that job there.
+   */
+  desktopOnly?: boolean;
+  /** Shows the student's live unread count, which is fetched in the browser. */
+  liveUnread?: boolean;
 };
 
 const NAV: Record<AppRole, NavItem[]> = {
@@ -61,6 +75,13 @@ const NAV: Record<AppRole, NavItem[]> = {
     { href: "/attend", label: "Enter code", icon: KeySquare },
     { href: "/dues", label: "Dues", icon: CreditCard },
     { href: "/permit", label: "Permit", icon: FileCheck },
+    {
+      href: "/notifications",
+      label: "Notifications",
+      icon: Bell,
+      desktopOnly: true,
+      liveUnread: true,
+    },
     { href: "/profile", label: "You", icon: UserRound },
   ],
   lecturer: [
@@ -151,9 +172,17 @@ export function AppShell({
         Skip to content
       </a>
 
-      <ShellLayout role={role} items={items} bottomBar={bottomBar}>
-        {children}
-      </ShellLayout>
+      {role === "student" ? (
+        <StudentAlertsProvider>
+          <ShellLayout role={role} items={items} bottomBar={bottomBar}>
+            {children}
+          </ShellLayout>
+        </StudentAlertsProvider>
+      ) : (
+        <ShellLayout role={role} items={items} bottomBar={bottomBar}>
+          {children}
+        </ShellLayout>
+      )}
     </div>
   );
 }
@@ -214,6 +243,11 @@ function ShellLayout({
             <span className="ml-auto text-[13px] text-muted lg:ml-2">
               {ROLE_LABEL[role]}
             </span>
+            {/* On every student screen, on the sticky bar, so a message from
+                the department is never more than a glance away. */}
+            {role === "student" ? (
+              <AlertBell className="-mr-1 lg:hidden" />
+            ) : null}
             <LogOutButton className="-mr-2 h-9 px-2 text-[13px] lg:ml-auto lg:-mr-1" />
           </div>
 
@@ -224,7 +258,7 @@ function ShellLayout({
             className={cn("px-2 pb-3 lg:pb-3", bottomBar && "hidden lg:block")}
           >
             <ul className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
-              {items.map(({ href, label, icon: Icon, count }) => {
+              {items.map(({ href, label, icon: Icon, count, liveUnread }) => {
                 const active = href === activeHref;
                 return (
                   <li key={href}>
@@ -244,6 +278,7 @@ function ShellLayout({
                         aria-hidden="true"
                       />
                       <span className="flex-1">{label}</span>
+                      {liveUnread ? <UnreadCount /> : null}
                       {count !== undefined ? (
                         <span className="rounded-full bg-surface-sunken px-1.5 py-0.5 text-[12px] font-semibold text-slate tabular">
                           {count}
@@ -268,6 +303,7 @@ function ShellLayout({
               : "max-w-5xl py-6 lg:px-8 xl:max-w-6xl 2xl:max-w-7xl",
           )}
         >
+          {role === "student" ? <AlertBanner /> : null}
           {children}
         </main>
       </div>
@@ -281,35 +317,37 @@ function ShellLayout({
           )}
         >
           <ul className="mx-auto flex max-w-3xl">
-            {items.map(({ href, label, icon: Icon }) => {
-              const active = href === activeHref;
-              return (
-                <li key={href} className="flex-1">
-                  <Link
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      // 44px minimum, and the active state is a rule plus a
-                      // weight change — never colour alone.
-                      "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-2",
-                      "text-[11px] md:text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text",
-                      active
-                        ? "font-semibold text-ink"
-                        : "font-medium text-muted",
-                    )}
-                  >
-                    {active ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-brand"
-                      />
-                    ) : null}
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                    {label}
-                  </Link>
-                </li>
-              );
-            })}
+            {items
+              .filter((item) => !item.desktopOnly)
+              .map(({ href, label, icon: Icon }) => {
+                const active = href === activeHref;
+                return (
+                  <li key={href} className="flex-1">
+                    <Link
+                      href={href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        // 44px minimum, and the active state is a rule plus a
+                        // weight change — never colour alone.
+                        "relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-2",
+                        "text-[11px] md:text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-text",
+                        active
+                          ? "font-semibold text-ink"
+                          : "font-medium text-muted",
+                      )}
+                    >
+                      {active ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-brand"
+                        />
+                      ) : null}
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                      {label}
+                    </Link>
+                  </li>
+                );
+              })}
           </ul>
         </nav>
       ) : null}

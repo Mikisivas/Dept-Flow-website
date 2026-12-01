@@ -3,12 +3,21 @@ import Link from "next/link";
 import { CalendarDays, ChevronRight, Clock } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { AttendanceMeter } from "@/components/attendance-meter";
-import { AttendanceLegend, AttendanceStrip } from "@/components/attendance-strip";
+import {
+  AttendanceLegend,
+  AttendanceStrip,
+} from "@/components/attendance-strip";
 import { ComplianceBanner } from "@/components/compliance-banner";
 import { EmptyState } from "@/components/empty-state";
 import { ForecastPanel } from "@/components/forecast-panel";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import {
+  RegistrationCard,
+  registrationToConfirm,
+} from "@/components/registration-card";
+import { currentUser } from "@/lib/auth/current-user";
+import { loadStudentRegistration } from "@/lib/data/courses";
 import { requireStudent } from "@/lib/data/require-student";
 import { displayNameFamiliar, formatScore } from "@/lib/format";
 
@@ -22,6 +31,7 @@ export const metadata: Metadata = {
  *
  * Order is not cosmetic:
  *   1. compliance state, with the fix attached — never under a greeting
+ *   1b. course registration — the gate to attendance, so it is never below the fold
  *   2. overall attendance against the 75% line
  *   3. where each course is HEADED, and what to do about it
  *   4. per-course meters and attendance strips
@@ -31,10 +41,31 @@ export const metadata: Metadata = {
  * than where they are, and a student who reads one section reads the first.
  */
 export default async function DashboardPage() {
-  const { student, compliance, dues, courses, today, forecasts } = await requireStudent();
+  const { student, compliance, dues, courses, today, forecasts } =
+    await requireStudent();
 
-  const totalAttended = courses.reduce((sum, course) => sum + course.attendedCount, 0);
-  const totalHeld = courses.reduce((sum, course) => sum + course.sessionsHeld, 0);
+  // Registration is the gate to attendance, so where the student stands on it
+  // is on the first screen, not behind a profile link. Both semesters are
+  // looked at and the card asks about whichever one needs the student.
+  const session = await currentUser();
+  const registration = session
+    ? registrationToConfirm(
+        await Promise.all(
+          [1, 2].map((semester) =>
+            loadStudentRegistration(session.profileId, semester),
+          ),
+        ),
+      )
+    : null;
+
+  const totalAttended = courses.reduce(
+    (sum, course) => sum + course.attendedCount,
+    0,
+  );
+  const totalHeld = courses.reduce(
+    (sum, course) => sum + course.sessionsHeld,
+    0,
+  );
 
   return (
     <AppShell role="student">
@@ -49,6 +80,10 @@ export default async function DashboardPage() {
         </span>{" "}
         · Level {student.level}
       </p>
+
+      {registration ? (
+        <RegistrationCard className="mt-6" registration={registration} />
+      ) : null}
 
       {/* Two different empty states. A student with no courses has something
           to do about it; a student whose courses simply have not met yet does
@@ -83,7 +118,10 @@ export default async function DashboardPage() {
             className="mt-6 rounded-lg border border-line bg-surface p-4"
           >
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="overall-heading" className="text-[13px] font-semibold text-slate">
+              <h2
+                id="overall-heading"
+                className="text-[13px] font-semibold text-slate"
+              >
                 Across all courses
               </h2>
               {/* Not a sixth item in the bottom bar. Five is already the limit
@@ -111,7 +149,10 @@ export default async function DashboardPage() {
               student can do, and "your attendance is low" is not. */}
           {forecasts.length > 0 ? (
             <section aria-labelledby="forecast-heading" className="mt-6">
-              <h2 id="forecast-heading" className="text-[13px] font-semibold text-slate">
+              <h2
+                id="forecast-heading"
+                className="text-[13px] font-semibold text-slate"
+              >
                 Where you&apos;re heading
               </h2>
               <div className="mt-3 flex flex-col gap-3">
@@ -124,7 +165,10 @@ export default async function DashboardPage() {
 
           <section aria-labelledby="courses-heading" className="mt-8">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 id="courses-heading" className="text-[13px] font-semibold text-slate">
+              <h2
+                id="courses-heading"
+                className="text-[13px] font-semibold text-slate"
+              >
                 Your courses
               </h2>
               <Link
@@ -138,7 +182,10 @@ export default async function DashboardPage() {
 
             <ul className="mt-4 flex flex-col gap-3">
               {courses.map((course) => (
-                <li key={course.courseId} className="rounded-lg border border-line bg-surface p-4">
+                <li
+                  key={course.courseId}
+                  className="rounded-lg border border-line bg-surface p-4"
+                >
                   {/* Title and badge share a row; the count sits on its own
                       line beneath, so a wide badge can't wrap "5.5 of 13
                       sessions recorded" mid-phrase on a 390px screen. */}
@@ -149,7 +196,9 @@ export default async function DashboardPage() {
                         className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
                       >
                         <span translate="no">{course.code}</span>
-                        <span className="block font-normal text-slate">{course.title}</span>
+                        <span className="block font-normal text-slate">
+                          {course.title}
+                        </span>
                       </Link>
                     </h3>
                     {/* Read from the rows' own statuses, not from the summed
@@ -175,7 +224,10 @@ export default async function DashboardPage() {
                   />
 
                   {course.sessions.length > 0 ? (
-                    <AttendanceStrip className="mt-4" sessions={course.sessions} />
+                    <AttendanceStrip
+                      className="mt-4"
+                      sessions={course.sessions}
+                    />
                   ) : null}
                 </li>
               ))}
@@ -190,7 +242,9 @@ export default async function DashboardPage() {
         </h2>
 
         {today.length === 0 ? (
-          <p className="mt-2 text-[15px] text-slate">Nothing scheduled today.</p>
+          <p className="mt-2 text-[15px] text-slate">
+            Nothing scheduled today.
+          </p>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
             {today.map((entry) => (
@@ -201,10 +255,15 @@ export default async function DashboardPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-[15px] font-semibold text-ink">
                     <span translate="no">{entry.code}</span>
-                    <span className="block font-normal text-slate">{entry.title}</span>
+                    <span className="block font-normal text-slate">
+                      {entry.title}
+                    </span>
                   </p>
                   <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <Clock
+                      className="h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
                     <span className="whitespace-nowrap tabular">
                       {entry.startsAt}–{entry.endsAt}
                     </span>
@@ -217,7 +276,10 @@ export default async function DashboardPage() {
                     <Link href="/attend">Enter code</Link>
                   </Button>
                 ) : (
-                  <ChevronRight className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+                  <ChevronRight
+                    className="h-5 w-5 shrink-0 text-muted"
+                    aria-hidden="true"
+                  />
                 )}
               </li>
             ))}

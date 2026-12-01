@@ -112,9 +112,9 @@ export function CourseBar({
               translate="no"
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text",
                 active
-                  ? "border-brand bg-brand text-[var(--on-brand)]"
+                  ? "border-brand bg-brand text-on-brand"
                   : frozen
                     ? "border-ok bg-ok-tint text-ink hover:bg-surface-sunken"
                     : idle

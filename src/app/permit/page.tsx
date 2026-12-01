@@ -81,7 +81,7 @@ export default async function PermitPage() {
             </p>
             <Link
               href="/dues"
-              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-[15px] font-semibold text-black hover:bg-brand-hover active:bg-brand-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
+              className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-[15px] font-semibold text-black hover:bg-brand-hover active:bg-brand-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text"
             >
               Pay your dues
             </Link>
@@ -154,7 +154,7 @@ export default async function PermitPage() {
 
             <Link
               href="/disputes"
-              className="mt-4 inline-block rounded text-[14px] font-medium text-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
+              className="mt-4 inline-block rounded text-[14px] font-medium text-ink underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text"
             >
               Raise a dispute
             </Link>

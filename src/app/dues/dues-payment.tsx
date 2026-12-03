@@ -193,7 +193,7 @@ export function DuesPayment({
                     value={id}
                     checked={selected}
                     onChange={() => setChannel(id)}
-                    className="mt-0.5 h-4.5 w-4.5 shrink-0 accent-[var(--brand)]"
+                    className="mt-0.5 h-4.5 w-4.5 shrink-0 accent-brand"
                   />
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
@@ -273,7 +273,7 @@ export function DuesPayment({
               </p>
             ) : null}
             {hint && process.env.NODE_ENV === "development" ? (
-              <p className="mb-2 text-center text-[12px] break-words text-muted">
+              <p className="mb-2 text-center text-[12px] wrap-break-word text-muted">
                 Paystack said: {hint}
               </p>
             ) : null}

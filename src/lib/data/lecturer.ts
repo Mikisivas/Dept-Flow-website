@@ -5,7 +5,11 @@ import { currentAccessToken, currentUser } from "@/lib/auth/current-user";
 import { createUserClient } from "@/lib/supabase/client";
 import { lagosToday } from "@/lib/format";
 import type { SessionClaims } from "@/lib/auth/session";
-import type { LecturerClassStatus, RosterEntry, SessionControl } from "@/lib/types";
+import type {
+  LecturerClassStatus,
+  RosterEntry,
+  SessionControl,
+} from "@/lib/types";
 import { allOk, ok } from "@/lib/supabase/result";
 
 export type { LecturerClassStatus, RosterEntry, SessionControl };
@@ -94,8 +98,13 @@ async function venueNames(
   const unique = [...new Set(ids.filter(Boolean) as string[])];
   if (unique.length === 0) return new Map();
 
-  const { data } = ok(await db.from("venue_directory").select("id, name").in("id", unique), "venue names");
-  return new Map((data ?? []).map((row) => [row.id as string, row.name as string]));
+  const { data } = ok(
+    await db.from("venue_directory").select("id, name").in("id", unique),
+    "venue names",
+  );
+  return new Map(
+    (data ?? []).map((row) => [row.id as string, row.name as string]),
+  );
 }
 
 export async function loadLecturerDashboard(): Promise<LecturerDashboard> {
@@ -103,14 +112,25 @@ export async function loadLecturerDashboard(): Promise<LecturerDashboard> {
   const db = createUserClient(await currentAccessToken());
   const { date, dayOfWeek } = lagosToday();
 
-  const [{ data: profile, error: profileError }, { data: courses, error: courseError }] =
-    await Promise.all([
-      db.from("profiles").select("surname, first_name").eq("id", session.profileId).single(),
-      db.from("courses").select("id, code, title").eq("lecturer_id", session.profileId),
-    ]);
+  const [
+    { data: profile, error: profileError },
+    { data: courses, error: courseError },
+  ] = await Promise.all([
+    db
+      .from("profiles")
+      .select("surname, first_name")
+      .eq("id", session.profileId)
+      .single(),
+    db
+      .from("courses")
+      .select("id, code, title")
+      .eq("lecturer_id", session.profileId),
+  ]);
 
-  if (profileError || !profile) throw new LecturerDataUnavailable("profiles", profileError?.message);
-  if (courseError) throw new LecturerDataUnavailable("courses", courseError.message);
+  if (profileError || !profile)
+    throw new LecturerDataUnavailable("profiles", profileError?.message);
+  if (courseError)
+    throw new LecturerDataUnavailable("courses", courseError.message);
 
   const courseIds = (courses ?? []).map((c) => c.id);
   const courseById = new Map((courses ?? []).map((c) => [c.id, c]));
@@ -124,27 +144,34 @@ export async function loadLecturerDashboard(): Promise<LecturerDashboard> {
     };
   }
 
-  const [{ data: timetable }, { data: enrolments }, { data: instances }] = allOk(await Promise.all([
-    db
-      .from("timetable_entries")
-      .select("id, course_id, start_time, end_time, venue_id")
-      .in("course_id", courseIds)
-      .eq("day_of_week", dayOfWeek),
-    db.from("enrolments").select("course_id").in("course_id", courseIds),
-    // Today's lectures plus anything still open from an earlier day — a
-    // lecturer who forgot to end a session must be able to find it.
-    db
-      .from("session_instances")
-      .select(
-        "id, course_id, timetable_entry_id, held_on, status, scheduled_start, scheduled_end, venue_id, timetable_entries(start_time, end_time)",
-      )
-      .in("course_id", courseIds)
-      .or(`held_on.eq.${date},status.eq.open`),
-  ]), "timetable, enrolments, instances");
+  const [{ data: timetable }, { data: enrolments }, { data: instances }] =
+    allOk(
+      await Promise.all([
+        db
+          .from("timetable_entries")
+          .select("id, course_id, start_time, end_time, venue_id")
+          .in("course_id", courseIds)
+          .eq("day_of_week", dayOfWeek),
+        db.from("enrolments").select("course_id").in("course_id", courseIds),
+        // Today's lectures plus anything still open from an earlier day — a
+        // lecturer who forgot to end a session must be able to find it.
+        db
+          .from("session_instances")
+          .select(
+            "id, course_id, timetable_entry_id, held_on, status, scheduled_start, scheduled_end, venue_id, timetable_entries(start_time, end_time)",
+          )
+          .in("course_id", courseIds)
+          .or(`held_on.eq.${date},status.eq.open`),
+      ]),
+      "timetable, enrolments, instances",
+    );
 
   const enrolledByCourse = new Map<string, number>();
   for (const row of enrolments ?? []) {
-    enrolledByCourse.set(row.course_id, (enrolledByCourse.get(row.course_id) ?? 0) + 1);
+    enrolledByCourse.set(
+      row.course_id,
+      (enrolledByCourse.get(row.course_id) ?? 0) + 1,
+    );
   }
 
   const venueName = await venueNames(db, [
@@ -152,9 +179,16 @@ export async function loadLecturerDashboard(): Promise<LecturerDashboard> {
     ...(instances ?? []).map((instance) => instance.venue_id),
   ]);
 
-  const toClass = (instance: NonNullable<typeof instances>[number]): LecturerClass => {
+  const toClass = (
+    instance: NonNullable<typeof instances>[number],
+  ): LecturerClass => {
     const course = courseById.get(instance.course_id);
-    const slot = one(instance.timetable_entries as unknown as { start_time: string; end_time: string });
+    const slot = one(
+      instance.timetable_entries as unknown as {
+        start_time: string;
+        end_time: string;
+      },
+    );
     return {
       sessionInstanceId: instance.id,
       timetableEntryId: instance.timetable_entry_id,
@@ -213,24 +247,32 @@ async function loadRecent(
   db: ReturnType<typeof createUserClient>,
   courseById: Map<string, { id: string; code: string; title: string }>,
 ): Promise<LecturerDashboard["recent"]> {
-  const { data: closed } = ok(await db
-    .from("session_instances")
-    .select("id, course_id, held_on")
-    .in("course_id", [...courseById.keys()])
-    .eq("status", "closed")
-    .order("held_on", { ascending: false })
-    .limit(5), "closed");
+  const { data: closed } = ok(
+    await db
+      .from("session_instances")
+      .select("id, course_id, held_on")
+      .in("course_id", [...courseById.keys()])
+      .eq("status", "closed")
+      .order("held_on", { ascending: false })
+      .limit(5),
+    "closed",
+  );
 
   const ids = (closed ?? []).map((row) => row.id);
   if (ids.length === 0) return [];
 
-  const { data: scores } = ok(await db
-    .from("session_scores")
-    .select("session_instance_id, score, source")
-    .in("session_instance_id", ids), "scores");
+  const { data: scores } = ok(
+    await db
+      .from("session_scores")
+      .select("session_instance_id, score, source")
+      .in("session_instance_id", ids),
+    "scores",
+  );
 
   return (closed ?? []).map((instance) => {
-    const rows = (scores ?? []).filter((s) => s.session_instance_id === instance.id);
+    const rows = (scores ?? []).filter(
+      (s) => s.session_instance_id === instance.id,
+    );
     return {
       sessionInstanceId: instance.id,
       courseCode: courseById.get(instance.course_id)?.code ?? "",
@@ -257,42 +299,59 @@ export type SessionRoster = {
  * lecture closes. Reading the marks is what makes this screen usable while the
  * lecture is still running.
  */
-export async function loadSessionRoster(id: string): Promise<SessionRoster | null> {
+export async function loadSessionRoster(
+  id: string,
+): Promise<SessionRoster | null> {
   await requireLecturer();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: instance } = ok(await db
-    .from("session_instances")
-    .select("id, course_id, held_on, courses(code)")
-    .eq("id", id)
-    .maybeSingle(), "instance");
+  const { data: instance } = ok(
+    await db
+      .from("session_instances")
+      .select("id, course_id, held_on, courses(code)")
+      .eq("id", id)
+      .maybeSingle(),
+    "instance",
+  );
 
   if (!instance) return null;
 
-  const [{ data: enrolments }, { data: checkpoints }] = allOk(await Promise.all([
-    db
-      .from("enrolments")
-      .select("student_id, students(matric_no, profiles!students_id_fkey(surname, first_name, other_names))")
-      .eq("course_id", instance.course_id),
-    db.from("checkpoints").select("id").eq("session_instance_id", id),
-  ]), "enrolments, checkpoints");
+  const [{ data: enrolments }, { data: checkpoints }] = allOk(
+    await Promise.all([
+      db
+        .from("enrolments")
+        .select(
+          "student_id, students(matric_no, profiles!students_id_fkey(surname, first_name, other_names))",
+        )
+        .eq("course_id", instance.course_id),
+      db.from("checkpoints").select("id").eq("session_instance_id", id),
+    ]),
+    "enrolments, checkpoints",
+  );
 
   const checkpointIds = (checkpoints ?? []).map((cp) => cp.id);
 
-  const { data: marks } = ok(checkpointIds.length
-    ? await db
-        .from("attendance_marks")
-        .select("student_id, checkpoint_id, accepted")
-        .in("checkpoint_id", checkpointIds)
-        .eq("accepted", true)
-    : { data: [] }, "marks");
+  const { data: marks } = ok(
+    checkpointIds.length
+      ? await db
+          .from("attendance_marks")
+          .select("student_id, checkpoint_id, accepted")
+          .in("checkpoint_id", checkpointIds)
+          .eq("accepted", true)
+      : { data: [] },
+    "marks",
+  );
 
   const roster: RosterEntry[] = (enrolments ?? [])
     .map((row) => {
       const student = one(
         row.students as unknown as {
           matric_no: string;
-          profiles: { surname: string; first_name: string; other_names: string | null } | null;
+          profiles: {
+            surname: string;
+            first_name: string;
+            other_names: string | null;
+          } | null;
         },
       );
       const person = one(student?.profiles);
@@ -310,45 +369,64 @@ export async function loadSessionRoster(id: string): Promise<SessionRoster | nul
 
   return {
     sessionInstanceId: instance.id,
-    courseCode: one(instance.courses as unknown as { code: string })?.code ?? "",
+    courseCode:
+      one(instance.courses as unknown as { code: string })?.code ?? "",
     heldOn: instance.held_on,
     roster,
   };
 }
 
-export async function loadSessionControl(id: string): Promise<SessionControl | null> {
+export async function loadSessionControl(
+  id: string,
+): Promise<SessionControl | null> {
   await requireLecturer();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: instance } = ok(await db
-    .from("session_instances")
-    .select("id, course_id, status, opened_at, held_on, venue_id, courses(code, title)")
-    .eq("id", id)
-    .maybeSingle(), "instance");
+  const { data: instance } = ok(
+    await db
+      .from("session_instances")
+      .select(
+        "id, course_id, status, opened_at, held_on, venue_id, courses(code, title)",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    "instance",
+  );
 
   // Null rather than an error: the policies return nothing for a lecture that
   // belongs to another lecturer, which is exactly the same shape as a lecture
   // that does not exist, and the caller should not be able to tell them apart.
   if (!instance) return null;
 
-  const course = one(instance.courses as unknown as { code: string; title: string });
+  const course = one(
+    instance.courses as unknown as { code: string; title: string },
+  );
 
-  const [{ count: enrolled }, { data: checkpoints }, venueName] = allOk(await Promise.all([
-    db
-      .from("enrolments")
-      .select("id", { count: "exact", head: true })
-      .eq("course_id", instance.course_id),
-    db.from("checkpoints").select("id, token, expires_at").eq("session_instance_id", id),
-    venueNames(db, [instance.venue_id]),
-  ]), "enrolled, checkpoints");
+  const [{ count: enrolled }, { data: checkpoints }, venueName] = allOk(
+    await Promise.all([
+      db
+        .from("enrolments")
+        .select("id", { count: "exact", head: true })
+        .eq("course_id", instance.course_id),
+      db
+        .from("checkpoints")
+        .select("id, token, expires_at")
+        .eq("session_instance_id", id),
+      venueNames(db, [instance.venue_id]),
+    ]),
+    "enrolled, checkpoints",
+  );
 
   const checkpointIds = (checkpoints ?? []).map((cp) => cp.id);
-  const { data: marks } = ok(checkpointIds.length
-    ? await db
-        .from("attendance_marks")
-        .select("checkpoint_id, accepted, reject_reason")
-        .in("checkpoint_id", checkpointIds)
-    : { data: [] }, "marks");
+  const { data: marks } = ok(
+    checkpointIds.length
+      ? await db
+          .from("attendance_marks")
+          .select("checkpoint_id, accepted, reject_reason")
+          .in("checkpoint_id", checkpointIds)
+      : { data: [] },
+    "marks",
+  );
 
   // One code per lecture, so there is at most one row. A lapsed code is
   // reported as no live code rather than as an expired one: the lecturer's
@@ -359,7 +437,10 @@ export async function loadSessionControl(id: string): Promise<SessionControl | n
   const rejections = new Map<string, number>();
   for (const mark of marks ?? []) {
     if (mark.accepted || !mark.reject_reason) continue;
-    rejections.set(mark.reject_reason, (rejections.get(mark.reject_reason) ?? 0) + 1);
+    rejections.set(
+      mark.reject_reason,
+      (rejections.get(mark.reject_reason) ?? 0) + 1,
+    );
   }
 
   return {
@@ -370,12 +451,16 @@ export async function loadSessionControl(id: string): Promise<SessionControl | n
     status: instance.status as LecturerClassStatus,
     openedAt: instance.opened_at ?? instance.held_on,
     enrolled: enrolled ?? 0,
+    recorded: (marks ?? []).filter((m) => m.accepted).length,
     code: live
       ? {
           token: live.token,
           expiresAt: live.expires_at,
           submissions: (marks ?? []).filter((m) => m.accepted).length,
-          rejections: [...rejections].map(([reason, count]) => ({ reason, count })),
+          rejections: [...rejections].map(([reason, count]) => ({
+            reason,
+            count,
+          })),
         }
       : null,
   };
@@ -420,34 +505,42 @@ export async function loadLecturerSchedule(): Promise<ScheduledSession[]> {
   const db = createUserClient(await currentAccessToken());
   const { date } = lagosToday();
 
-  const { data: courses } = ok(await db
-    .from("courses")
-    .select("id, code")
-    .eq("lecturer_id", session.profileId), "courses");
+  const { data: courses } = ok(
+    await db
+      .from("courses")
+      .select("id, code")
+      .eq("lecturer_id", session.profileId),
+    "courses",
+  );
 
   const courseIds = (courses ?? []).map((course) => course.id);
   if (courseIds.length === 0) return [];
 
-  const codeById = new Map((courses ?? []).map((course) => [course.id, course.code]));
+  const codeById = new Map(
+    (courses ?? []).map((course) => [course.id, course.code]),
+  );
 
   const horizon = new Date(`${date}T00:00:00Z`);
   horizon.setUTCDate(horizon.getUTCDate() + SCHEDULE_HORIZON_DAYS);
   const until = horizon.toISOString().slice(0, 10);
 
-  const [{ data: timetable }, { data: instances }] = allOk(await Promise.all([
-    db
-      .from("timetable_entries")
-      .select("id, course_id, day_of_week, start_time, end_time, venue_id")
-      .in("course_id", courseIds),
-    db
-      .from("session_instances")
-      .select(
-        "id, course_id, timetable_entry_id, held_on, scheduled_start, scheduled_end, venue_id, type, status, cancellation_reason",
-      )
-      .in("course_id", courseIds)
-      .gte("held_on", date)
-      .lte("held_on", until),
-  ]), "timetable, instances");
+  const [{ data: timetable }, { data: instances }] = allOk(
+    await Promise.all([
+      db
+        .from("timetable_entries")
+        .select("id, course_id, day_of_week, start_time, end_time, venue_id")
+        .in("course_id", courseIds),
+      db
+        .from("session_instances")
+        .select(
+          "id, course_id, timetable_entry_id, held_on, scheduled_start, scheduled_end, venue_id, type, status, cancellation_reason",
+        )
+        .in("course_id", courseIds)
+        .gte("held_on", date)
+        .lte("held_on", until),
+    ]),
+    "timetable, instances",
+  );
 
   const venues = await venueNames(db, [
     ...(timetable ?? []).map((entry) => entry.venue_id),
@@ -458,7 +551,10 @@ export async function loadLecturerSchedule(): Promise<ScheduledSession[]> {
   // entry at all, and a cancellation written against the course still has to
   // suppress the projected occurrence.
   const instanceByDay = new Map(
-    (instances ?? []).map((instance) => [`${instance.course_id}|${instance.held_on}`, instance]),
+    (instances ?? []).map((instance) => [
+      `${instance.course_id}|${instance.held_on}`,
+      instance,
+    ]),
   );
 
   const rows: ScheduledSession[] = [];
@@ -512,7 +608,9 @@ export async function loadLecturerSchedule(): Promise<ScheduledSession[]> {
   }
 
   return rows.sort((a, b) =>
-    a.heldOn === b.heldOn ? a.startsAt.localeCompare(b.startsAt) : a.heldOn.localeCompare(b.heldOn),
+    a.heldOn === b.heldOn
+      ? a.startsAt.localeCompare(b.startsAt)
+      : a.heldOn.localeCompare(b.heldOn),
   );
 }
 
@@ -522,7 +620,10 @@ export type LecturerVenue = { id: string; name: string };
 export async function loadVenueOptions(): Promise<LecturerVenue[]> {
   await requireLecturer();
   const db = createUserClient(await currentAccessToken());
-  const { data } = ok(await db.from("venue_directory").select("id, name").order("name"), "the venue list");
+  const { data } = ok(
+    await db.from("venue_directory").select("id, name").order("name"),
+    "the venue list",
+  );
   return (data ?? []).map((venue) => ({ id: venue.id, name: venue.name }));
 }
 
@@ -544,36 +645,51 @@ export async function loadLecturerCourses(): Promise<LecturerCourse[]> {
   const session = await requireLecturer();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: courses } = ok(await db
-    .from("courses")
-    .select("id, code, title")
-    .eq("lecturer_id", session.profileId)
-    .order("code"), "courses");
+  const { data: courses } = ok(
+    await db
+      .from("courses")
+      .select("id, code, title")
+      .eq("lecturer_id", session.profileId)
+      .order("code"),
+    "courses",
+  );
 
   const courseIds = (courses ?? []).map((course) => course.id);
   if (courseIds.length === 0) return [];
 
-  const [{ data: enrolments }, { data: instances }, { data: scores }] = allOk(await Promise.all([
-    db
-      .from("enrolments")
-      .select("student_id, course_id, enrolled_on")
-      .in("course_id", courseIds)
-      .is("dropped_at", null),
-    db
-      .from("session_instances")
-      .select("id, course_id, held_on")
-      .in("course_id", courseIds)
-      .eq("status", "closed"),
-    db.from("session_scores").select("student_id, session_instance_id, score"),
-  ]), "enrolments, instances, scores");
+  const [{ data: enrolments }, { data: instances }, { data: scores }] = allOk(
+    await Promise.all([
+      db
+        .from("enrolments")
+        .select("student_id, course_id, enrolled_on")
+        .in("course_id", courseIds)
+        .is("dropped_at", null),
+      db
+        .from("session_instances")
+        .select("id, course_id, held_on")
+        .in("course_id", courseIds)
+        .eq("status", "closed"),
+      db
+        .from("session_scores")
+        .select("student_id, session_instance_id, score"),
+    ]),
+    "enrolments, instances, scores",
+  );
 
   const scoreByKey = new Map(
-    (scores ?? []).map((row) => [`${row.student_id}|${row.session_instance_id}`, row]),
+    (scores ?? []).map((row) => [
+      `${row.student_id}|${row.session_instance_id}`,
+      row,
+    ]),
   );
 
   return (courses ?? []).map((course) => {
-    const held = (instances ?? []).filter((instance) => instance.course_id === course.id);
-    const roll = (enrolments ?? []).filter((row) => row.course_id === course.id);
+    const held = (instances ?? []).filter(
+      (instance) => instance.course_id === course.id,
+    );
+    const roll = (enrolments ?? []).filter(
+      (row) => row.course_id === course.id,
+    );
 
     // The class average is the average of each student's own percentage, and
     // each student's denominator is the lectures held since THEY joined. A
@@ -583,7 +699,9 @@ export async function loadLecturerCourses(): Promise<LecturerCourse[]> {
     let counted = 0;
 
     for (const enrolment of roll) {
-      const mine = held.filter((instance) => instance.held_on >= enrolment.enrolled_on);
+      const mine = held.filter(
+        (instance) => instance.held_on >= enrolment.enrolled_on,
+      );
       if (mine.length === 0) continue;
 
       const attended = mine.reduce((sum, instance) => {

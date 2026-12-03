@@ -6,7 +6,11 @@
  * is wrong.
  */
 
-export type ComplianceState = "uncleared" | "cleared" | "pending_verification" | "locked";
+export type ComplianceState =
+  | "uncleared"
+  | "cleared"
+  | "pending_verification"
+  | "locked";
 
 export type ScoreSource = "digital" | "manually_entered";
 
@@ -23,7 +27,12 @@ export type ScoreSource = "digital" | "manually_entered";
  * because the compliance screens were borrowing `pending` for it, and `pending`
  * reads "Checking payment…" — a claim about a payment nobody has made.
  */
-export type StatusVariant = "counted" | "unpaid" | "pending" | "locked" | "atRisk";
+export type StatusVariant =
+  | "counted"
+  | "unpaid"
+  | "pending"
+  | "locked"
+  | "atRisk";
 
 export type AppRole = "student" | "lecturer" | "hod" | "admin";
 
@@ -101,7 +110,10 @@ export const PROGRAMMES: { code: Programme; name: string }[] = [
  * prefixes makes them translate their own intent back before they can check
  * it against what they meant.
  */
-export function programmeLevelLabel(programme: string | null, level: number | null): string {
+export function programmeLevelLabel(
+  programme: string | null,
+  level: number | null,
+): string {
   const named = PROGRAMMES.find((entry) => entry.code === programme);
   return `${level ?? "?"} level ${named?.name ?? programme ?? "unknown programme"}`;
 }
@@ -186,6 +198,12 @@ export type SessionControl = {
   status: LecturerClassStatus;
   openedAt: string;
   enrolled: number;
+  /**
+   * Students recorded so far across every code issued for this lecture. Kept
+   * separate from `code`, which is null once the code lapses: a lapsed code
+   * still has students recorded against it.
+   */
+  recorded: number;
   /**
    * The lecture's code, or null once it has lapsed. Whether it is still live is
    * decided by the server: a phone with a skewed clock would either keep a dead

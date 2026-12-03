@@ -115,9 +115,12 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
     setError(null);
 
     try {
-      const response = await fetch(`/api/lecturer/sessions/${session.sessionInstanceId}/close`, {
-        method: "POST",
-      });
+      const response = await fetch(
+        `/api/lecturer/sessions/${session.sessionInstanceId}/close`,
+        {
+          method: "POST",
+        },
+      );
       const body = await response.json();
 
       if (!response.ok) {
@@ -136,14 +139,19 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
     }
   }
 
-  const rejected = (issued?.rejections ?? []).reduce((sum, r) => sum + r.count, 0);
+  const rejected = (issued?.rejections ?? []).reduce(
+    (sum, r) => sum + r.count,
+    0,
+  );
 
   return (
     <div className="flex flex-col gap-5">
       <section className="rounded-lg border border-line bg-surface p-4">
         <p className="text-[17px] font-semibold text-ink">
           <span translate="no">{session.courseCode}</span>
-          <span className="block font-normal text-slate">{session.courseTitle}</span>
+          <span className="block font-normal text-slate">
+            {session.courseTitle}
+          </span>
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[13px] text-muted">
           <span>{session.venue}</span>
@@ -178,13 +186,22 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
               expiresAt={live.expiresAt}
               prefix="Closes in"
               expiredLabel="Closed"
-              onExpire={() => setLapsed(true)}
+              onExpire={() => {
+                setLapsed(true);
+                // The server stops sending the code the moment it lapses, so
+                // fetch the final count now rather than show a stale one.
+                router.refresh();
+              }}
             />
           </p>
 
           <p className="mt-4 border-t border-brand-tint-2 pt-4 text-[15px] text-ink">
-            <strong className="text-[24px] font-semibold tabular">{live.submissions}</strong>{" "}
-            <span className="text-slate">of {session.enrolled} students recorded</span>
+            <strong className="text-[24px] font-semibold tabular">
+              {live.submissions}
+            </strong>{" "}
+            <span className="text-slate">
+              of {session.enrolled} students recorded
+            </span>
           </p>
         </section>
       ) : null}
@@ -215,11 +232,12 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
 
       {!live && everIssued ? (
         <p className="rounded-lg border border-line bg-surface p-4 text-[15px] leading-relaxed text-slate">
-          The code has closed. <strong className="font-semibold text-ink tabular">
-            {issued?.submissions ?? 0}
+          The code has closed.{" "}
+          <strong className="font-semibold text-ink tabular">
+            {session.recorded}
           </strong>{" "}
-          of {session.enrolled} students are recorded. Put up a new code for anyone who missed it,
-          or end the session to score it.
+          of {session.enrolled} students are recorded. Put up a new code for
+          anyone who missed it, or end the session to score it.
         </p>
       ) : null}
 
@@ -228,12 +246,17 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
           out of date. */}
       {rejected > 0 ? (
         <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-sunken p-4 text-[13px] leading-relaxed text-slate">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+          <TriangleAlert
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger"
+            aria-hidden="true"
+          />
           <span>
             <span className="tabular">{rejected}</span> submission
             {rejected === 1 ? "" : "s"} rejected —{" "}
             {(issued?.rejections ?? [])
-              .map((r) => `${r.count} ${REJECTION_LABELS[r.reason] ?? r.reason}`)
+              .map(
+                (r) => `${r.count} ${REJECTION_LABELS[r.reason] ?? r.reason}`,
+              )
               .join(", ")}
           </span>
         </p>
@@ -261,16 +284,17 @@ export function SessionControlPanel({ session }: { session: SessionControl }) {
         title={`End this ${session.courseCode} session?`}
         description={
           <>
-            Every enrolled student is scored now — present if they answered the code, absent if they
-            did not. A student who disputes theirs goes through the HOD.
+            Every enrolled student is scored now — present if they answered the
+            code, absent if they did not. A student who disputes theirs goes
+            through the HOD.
           </>
         }
         impact={[
-          { label: "Students recorded", value: String(issued?.submissions ?? 0) },
+          { label: "Students recorded", value: String(session.recorded) },
           { label: "Enrolled", value: String(session.enrolled) },
           {
             label: "Will be marked absent",
-            value: String(Math.max(0, session.enrolled - (issued?.submissions ?? 0))),
+            value: String(Math.max(0, session.enrolled - session.recorded)),
           },
         ]}
         confirmLabel="End session"

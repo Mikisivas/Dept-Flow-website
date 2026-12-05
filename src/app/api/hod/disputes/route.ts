@@ -13,9 +13,10 @@ import { ok } from "@/lib/supabase/result";
  * accepts the marks, re-scores through the same function the lecturer's close
  * uses, and writes both the before and after score to the audit row.
  *
- * The student is told the outcome. Before this, the decision showed up only if
- * they happened to open /disputes, which is the wrong way round for a system
- * whose whole job is to tell students things in time to act on them.
+ * The student is told the outcome, and told it comes from the HOD. Before
+ * this, the decision showed up only if they happened to open /disputes, which
+ * is the wrong way round for a system whose whole job is to tell students
+ * things in time to act on them.
  */
 export async function POST(request: Request) {
   const session = await currentUser();
@@ -112,8 +113,8 @@ async function tellTheStudent(
   const when = instance?.held_on ? formatDate(instance.held_on) : "that day";
 
   const title = upheld
-    ? `Your dispute on ${code} was reviewed`
-    : `Your dispute on ${code} was corrected`;
+    ? `From the HOD: your dispute on ${code} was reviewed`
+    : `From the HOD: your dispute on ${code} was corrected`;
 
   const text = upheld
     ? `The Head of Department reviewed your dispute for ${code} on ${when}, and the record stands. Their note: ${reason}`

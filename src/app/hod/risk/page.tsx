@@ -59,7 +59,9 @@ const columns: Column<AtRiskStudent>[] = [
     align: "right",
     mobile: "trailing",
     cell: (student) => (
-      <span className="font-semibold tabular">{formatPercent(student.currentPct)}</span>
+      <span className="font-semibold tabular">
+        {formatPercent(student.currentPct)}
+      </span>
     ),
   },
   {
@@ -68,7 +70,9 @@ const columns: Column<AtRiskStudent>[] = [
     align: "right",
     mobile: "hidden",
     cell: (student) => (
-      <span className="text-muted tabular">{formatPercent(student.predictedPct)}</span>
+      <span className="text-muted tabular">
+        {formatPercent(student.predictedPct)}
+      </span>
     ),
   },
   {
@@ -82,7 +86,9 @@ const columns: Column<AtRiskStudent>[] = [
             its own words. */}
         <StatusBadge variant="atRisk" label={TIER_LABEL[student.tier]} />
         {student.pattern ? (
-          <span className="text-[12px] text-muted">{PATTERN_LABEL[student.pattern]}</span>
+          <span className="text-[12px] text-muted">
+            {PATTERN_LABEL[student.pattern]}
+          </span>
         ) : null}
         <span className="text-[12px] text-muted tabular">
           projected {formatPercent(student.predictedPct)}
@@ -101,6 +107,14 @@ const columns: Column<AtRiskStudent>[] = [
       <span className="text-[13px] text-slate">
         {student.lecturesRemaining === 0 ? (
           "No lectures left — this is where they finish."
+        ) : !student.reachable ? (
+          <>
+            <span className="font-semibold text-ink">Out of reach</span>
+            <span className="text-muted">
+              {" "}
+              · all {student.lecturesRemaining} remaining is not enough
+            </span>
+          </>
         ) : (
           <>
             <span className="font-semibold text-ink tabular">
@@ -108,7 +122,10 @@ const columns: Column<AtRiskStudent>[] = [
             </span>{" "}
             remaining
             {student.canStillMiss > 0 ? (
-              <span className="text-muted"> · can miss {student.canStillMiss}</span>
+              <span className="text-muted">
+                {" "}
+                · can miss {student.canStillMiss}
+              </span>
             ) : (
               <span className="text-muted"> · cannot miss another</span>
             )}
@@ -124,7 +141,9 @@ const columns: Column<AtRiskStudent>[] = [
     // The strip is why this is a table and not a list of numbers: two students
     // on the same percentage can be in completely different trouble, and the
     // shape says which.
-    cell: (student) => <AttendanceStrip sessions={student.sessions} size="sm" />,
+    cell: (student) => (
+      <AttendanceStrip sessions={student.sessions} size="sm" />
+    ),
   },
   {
     key: "drill",
@@ -134,7 +153,7 @@ const columns: Column<AtRiskStudent>[] = [
     cell: (student) => (
       <Link
         href={`/hod/students/${encodeURIComponent(student.matricNo)}`}
-        className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-[14px] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
+        className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-[14px] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-text"
       >
         {/* Named, not just an arrow: on a phone the row collapses to a card
             and a bare chevron would be a mystery target. */}
@@ -148,7 +167,9 @@ const columns: Column<AtRiskStudent>[] = [
 
 export default async function AtRiskPage() {
   const students = await loadAtRiskStudents();
-  const critical = students.filter((student) => student.tier === "critical").length;
+  const critical = students.filter(
+    (student) => student.tier === "critical",
+  ).length;
 
   return (
     <AppShell role="hod" counts={{ "/hod/risk": students.length }}>

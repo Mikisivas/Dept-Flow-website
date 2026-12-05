@@ -38,8 +38,17 @@ export type HodOverview = {
   totalStudents: number;
   belowThreshold: number;
   trendingBelow: number;
-  compliance: { cleared: number; provisional: number; locked: number; pending: number };
-  activeGrace: { expiresOn: string; scope: string; studentsAffected: number } | null;
+  compliance: {
+    cleared: number;
+    provisional: number;
+    locked: number;
+    pending: number;
+  };
+  activeGrace: {
+    expiresOn: string;
+    scope: string;
+    studentsAffected: number;
+  } | null;
   pending: { disputes: number };
 };
 
@@ -94,51 +103,77 @@ function one<T>(value: T | T[] | null | undefined): T | null {
  * student's own profile, never the profile of whoever deactivated them, and
  * the hint says so.
  */
-export async function loadStandings(db: Db, courseId?: string): Promise<StudentStanding[]> {
+export async function loadStandings(
+  db: Db,
+  courseId?: string,
+): Promise<StudentStanding[]> {
   // Everything below is this session's. Courses are rows per session, so an
   // unscoped read of enrolments, after the first level rollover, sums last
   // year's CMP 201 into this year's overall percentage — and the eligibility
   // screen reads that number.
-  const { data: session } = ok(await db
-    .from("academic_sessions")
-    .select("id")
-    .eq("is_active", true)
-    .maybeSingle(), "session");
+  const { data: session } = ok(
+    await db
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_active", true)
+      .maybeSingle(),
+    "session",
+  );
   // No active session means no current courses, not a failed read. Filtering
   // on "" instead would hand Postgres an invalid uuid and throw the screen.
   const sessionId = session?.id ?? null;
   const none = { data: [], error: null };
 
-  const [{ data: students }, { data: enrolments }, { data: instances }, { data: scores }] =
-    allOk(await Promise.all([
-      db.from("students").select("id, matric_no, level, profiles!students_id_fkey(surname, first_name, other_names)"),
+  const [
+    { data: students },
+    { data: enrolments },
+    { data: instances },
+    { data: scores },
+  ] = allOk(
+    await Promise.all([
+      db
+        .from("students")
+        .select(
+          "id, matric_no, level, profiles!students_id_fkey(surname, first_name, other_names)",
+        ),
       // `!inner` so the filter on the embed drops the enrolment, not just
       // the embedded course.
       sessionId
         ? db
-          .from("enrolments")
-          .select("student_id, course_id, enrolled_on, courses!inner(id, code)")
-          .eq("courses.academic_session_id", sessionId)
-          .is("dropped_at", null)
+            .from("enrolments")
+            .select(
+              "student_id, course_id, enrolled_on, courses!inner(id, code)",
+            )
+            .eq("courses.academic_session_id", sessionId)
+            .is("dropped_at", null)
         : none,
       db
         .from("session_instances")
         .select("id, course_id, held_on")
         .eq("status", "closed")
         .order("held_on"),
-      db.from("session_scores").select("student_id, session_instance_id, score"),
-    ]), "students, enrolments, instances, scores");
+      db
+        .from("session_scores")
+        .select("student_id, session_instance_id, score"),
+    ]),
+    "students, enrolments, instances, scores",
+  );
 
   // One row per student per session. Unfiltered, the map below keeps
   // whichever arrived last, which may be last year's "cleared".
-  const { data: compliance } = ok(sessionId
-    ? await db
-      .from("compliance_statuses")
-      .select("student_id, state")
-      .eq("academic_session_id", sessionId)
-    : none, "compliance");
+  const { data: compliance } = ok(
+    sessionId
+      ? await db
+          .from("compliance_statuses")
+          .select("student_id, state")
+          .eq("academic_session_id", sessionId)
+      : none,
+    "compliance",
+  );
 
-  const stateByStudent = new Map((compliance ?? []).map((row) => [row.student_id, row.state]));
+  const stateByStudent = new Map(
+    (compliance ?? []).map((row) => [row.student_id, row.state]),
+  );
 
   // Scores keyed by student, so each student's loop is a map lookup rather than
   // a scan of the whole table.
@@ -159,12 +194,16 @@ export async function loadStandings(db: Db, courseId?: string): Promise<StudentS
     );
 
     const mine = (enrolments ?? []).filter(
-      (row) => row.student_id === student.id && (!courseId || row.course_id === courseId),
+      (row) =>
+        row.student_id === student.id &&
+        (!courseId || row.course_id === courseId),
     );
     const myScores = scoresByStudent.get(student.id) ?? [];
 
     const courses = mine.map((enrolment) => {
-      const course = one(enrolment.courses as unknown as { id: string; code: string });
+      const course = one(
+        enrolment.courses as unknown as { id: string; code: string },
+      );
 
       // The denominator is lectures held while they were on the course, the
       // same window attendance_pct() uses.
@@ -175,10 +214,17 @@ export async function loadStandings(db: Db, courseId?: string): Promise<StudentS
       );
       const heldIds = new Set(held.map((instance) => instance.id));
 
-      const relevant = (myScores ?? []).filter((score) => heldIds.has(score.session_instance_id));
-      const attendedCount = relevant.reduce((sum, score) => sum + Number(score.score), 0);
+      const relevant = (myScores ?? []).filter((score) =>
+        heldIds.has(score.session_instance_id),
+      );
+      const attendedCount = relevant.reduce(
+        (sum, score) => sum + Number(score.score),
+        0,
+      );
 
-      const scoreByInstance = new Map(relevant.map((score) => [score.session_instance_id, score]));
+      const scoreByInstance = new Map(
+        relevant.map((score) => [score.session_instance_id, score]),
+      );
 
       const sessions: SessionCell[] = held.map((instance, index) => {
         const score = scoreByInstance.get(instance.id);
@@ -204,8 +250,14 @@ export async function loadStandings(db: Db, courseId?: string): Promise<StudentS
       };
     });
 
-    const totalConfirmed = courses.reduce((sum, course) => sum + course.attendedCount, 0);
-    const totalHeld = courses.reduce((sum, course) => sum + course.sessionsHeld, 0);
+    const totalConfirmed = courses.reduce(
+      (sum, course) => sum + course.attendedCount,
+      0,
+    );
+    const totalHeld = courses.reduce(
+      (sum, course) => sum + course.sessionsHeld,
+      0,
+    );
 
     return {
       studentId: student.id,
@@ -232,7 +284,8 @@ export async function loadHodOverview(): Promise<HodOverview> {
   for (const student of standings) {
     if (student.compliance === "cleared") compliance.cleared += 1;
     else if (student.compliance === "locked") compliance.locked += 1;
-    else if (student.compliance === "pending_verification") compliance.pending += 1;
+    else if (student.compliance === "pending_verification")
+      compliance.pending += 1;
     else compliance.provisional += 1;
   }
 
@@ -240,10 +293,12 @@ export async function loadHodOverview(): Promise<HodOverview> {
   // line. Someone with no lectures yet is at 0% by the arithmetic and is not
   // failing anything.
   const measurable = standings.filter((student) => student.sessionsHeld > 0);
-  const belowThreshold = measurable.filter((student) => student.overallPct < 75).length;
+  const belowThreshold = measurable.filter(
+    (student) => student.overallPct < 75,
+  ).length;
 
-  const [{ data: grace }, { count: disputes }, { data: predictions }] =
-    allOk(await Promise.all([
+  const [{ data: grace }, { count: disputes }, { data: predictions }] = allOk(
+    await Promise.all([
       db
         .from("grace_periods")
         .select("expires_on, scope, level, students_affected")
@@ -252,10 +307,18 @@ export async function loadHodOverview(): Promise<HodOverview> {
         .order("expires_on", { ascending: false })
         .limit(1)
         .maybeSingle(),
-      db.from("attendance_disputes").select("id", { count: "exact", head: true }).eq("status", "open"),
+      db
+        .from("attendance_disputes")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "open"),
       // Advisory only, and labelled as such wherever it is shown.
-      db.from("risk_predictions").select("student_id, predicted_pct").lt("predicted_pct", 75),
-    ]), "grace, disputes, predictions");
+      db
+        .from("risk_predictions")
+        .select("student_id, predicted_pct")
+        .lt("predicted_pct", 75),
+    ]),
+    "grace, disputes, predictions",
+  );
 
   const atRisk = new Set((predictions ?? []).map((row) => row.student_id));
   const trendingBelow = standings.filter(
@@ -270,7 +333,10 @@ export async function loadHodOverview(): Promise<HodOverview> {
     activeGrace: grace
       ? {
           expiresOn: grace.expires_on,
-          scope: grace.scope === "department" ? "Whole department" : `${grace.level} level`,
+          scope:
+            grace.scope === "department"
+              ? "Whole department"
+              : `${grace.level} level`,
           studentsAffected: grace.students_affected,
         }
       : null,
@@ -297,6 +363,13 @@ export type AtRiskStudent = {
   mustAttend: number;
   canStillMiss: number;
   lecturesRemaining: number;
+  /**
+   * False when even attending every remaining lecture finishes below the line.
+   * `canStillMiss` is 0 then too, so on its own it cannot tell "needs every
+   * lecture" from "no route is left". The HOD must not be shown the first
+   * sentence for a student to whom the second applies.
+   */
+  reachable: boolean;
   sessions: SessionCell[];
 };
 
@@ -315,29 +388,62 @@ export async function loadAtRiskStudents(): Promise<AtRiskStudent[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const [{ data: predictions }, standings] = allOk(await Promise.all([
-    db
-      .from("risk_predictions")
-      .select(
-        "student_id, course_id, predicted_pct, pattern, tier, trend, must_attend, can_still_miss, lectures_held, lectures_expected, courses(code)",
-      )
-      .in("tier", ["watch", "critical"])
-      // Critical before Watch, and within each the worst projection first.
-      // Severity is the only order that survives a list of four hundred: an
-      // HOD reads down it until they run out of afternoon.
-      .order("tier", { ascending: false })
-      .order("predicted_pct"),
-    loadStandings(createUserClient(await currentAccessToken())),
-  ]), "predictions");
+  const [{ data: predictions }, standings, { data: config }] = allOk(
+    await Promise.all([
+      db
+        .from("risk_predictions")
+        .select(
+          "student_id, course_id, predicted_pct, pattern, tier, trend, must_attend, can_still_miss, lectures_held, lectures_expected, courses(code)",
+        )
+        .in("tier", ["watch", "critical"])
+        // Critical before Watch, and within each the worst projection first.
+        // Severity is the only order that survives a list of four hundred: an
+        // HOD reads down it until they run out of afternoon.
+        .order("tier", { ascending: false })
+        .order("predicted_pct"),
+      loadStandings(createUserClient(await currentAccessToken())),
+      db
+        .from("app_config")
+        .select("attendance_threshold_pct")
+        .eq("id", 1)
+        .maybeSingle(),
+    ]),
+    "predictions",
+  );
 
-  const byId = new Map(standings.map((student) => [student.studentId, student]));
+  const thresholdPct = Number(config?.attendance_threshold_pct ?? 75);
+
+  const byId = new Map(
+    standings.map((student) => [student.studentId, student]),
+  );
 
   return (predictions ?? []).flatMap((prediction) => {
     const student = byId.get(prediction.student_id);
     if (!student) return [];
 
     const course = one(prediction.courses as unknown as { code: string });
-    const standing = student.courses.find((entry) => entry.courseId === prediction.course_id);
+    const standing = student.courses.find(
+      (entry) => entry.courseId === prediction.course_id,
+    );
+
+    const lecturesRemaining = Math.max(
+      0,
+      Number(prediction.lectures_expected ?? 0) -
+        Number(prediction.lectures_held ?? 0),
+    );
+
+    // The same arithmetic as the database's lectures_needed(): lectures still to
+    // attend to finish on the line, rounded up. Done in whole numbers so that
+    // a total landing exactly on the line is not pushed over it by rounding.
+    const held =
+      standing?.sessionsHeld ?? Number(prediction.lectures_held ?? 0);
+    const attended = standing?.attendedCount ?? 0;
+    const needed = Math.max(
+      0,
+      Math.ceil(
+        (thresholdPct * (held + lecturesRemaining) - 100 * attended) / 100,
+      ),
+    );
 
     return [
       {
@@ -356,10 +462,8 @@ export async function loadAtRiskStudents(): Promise<AtRiskStudent[]> {
         trend: Number(prediction.trend ?? 0),
         mustAttend: Number(prediction.must_attend ?? 0),
         canStillMiss: Number(prediction.can_still_miss ?? 0),
-        lecturesRemaining: Math.max(
-          0,
-          Number(prediction.lectures_expected ?? 0) - Number(prediction.lectures_held ?? 0),
-        ),
+        lecturesRemaining,
+        reachable: needed <= lecturesRemaining,
         sessions: standing?.sessions ?? [],
       },
     ];
@@ -395,21 +499,29 @@ export type EligibilityList = {
  * provisional figure beside it. That is the mechanism working, and the column
  * is there so the HOD can see it rather than having to guess why.
  */
-export async function loadEligibilityList(courseId?: string): Promise<EligibilityList> {
+export async function loadEligibilityList(
+  courseId?: string,
+): Promise<EligibilityList> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: session } = ok(await db
-    .from("academic_sessions")
-    .select("id")
-    .eq("is_active", true)
-    .single(), "session");
+  const { data: session } = ok(
+    await db
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_active", true)
+      .single(),
+    "session",
+  );
 
-  const { data: catalogue } = ok(await db
-    .from("courses")
-    .select("id, code, title")
-    .eq("academic_session_id", session?.id ?? "")
-    .order("code"), "catalogue");
+  const { data: catalogue } = ok(
+    await db
+      .from("courses")
+      .select("id, code, title")
+      .eq("academic_session_id", session?.id ?? "")
+      .order("code"),
+    "catalogue",
+  );
 
   const courses = (catalogue ?? []).map((row) => ({
     courseId: row.id,
@@ -417,7 +529,8 @@ export async function loadEligibilityList(courseId?: string): Promise<Eligibilit
     title: row.title,
   }));
 
-  const chosen = courses.find((row) => row.courseId === courseId) ?? courses[0] ?? null;
+  const chosen =
+    courses.find((row) => row.courseId === courseId) ?? courses[0] ?? null;
   if (!chosen) {
     return {
       courses,
@@ -429,11 +542,14 @@ export async function loadEligibilityList(courseId?: string): Promise<Eligibilit
     };
   }
 
-  const { data: list } = ok(await db
-    .from("eligibility_lists")
-    .select("id, threshold_pct, status, authorized_at, authorized_by")
-    .eq("course_id", chosen.courseId)
-    .maybeSingle(), "list");
+  const { data: list } = ok(
+    await db
+      .from("eligibility_lists")
+      .select("id, threshold_pct, status, authorized_at, authorized_by")
+      .eq("course_id", chosen.courseId)
+      .maybeSingle(),
+    "list",
+  );
 
   const thresholdPct = Number(list?.threshold_pct ?? 75);
 
@@ -441,23 +557,37 @@ export async function loadEligibilityList(courseId?: string): Promise<Eligibilit
   // were recomputed, a grace period opened next week would silently rewrite the
   // list an exam board already sat with — and freezing would be decoration.
   if (list?.status === "authorized") {
-    const [{ data: entries }, { data: authoriser }] = allOk(await Promise.all([
-      db
-        .from("eligibility_entries")
-        .select("student_id, attendance_pct, score_total, sessions_held, eligible")
-        .eq("list_id", list.id),
-      list.authorized_by
-        ? db.from("profiles").select("surname, first_name").eq("id", list.authorized_by).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]), "entries, authoriser");
+    const [{ data: entries }, { data: authoriser }] = allOk(
+      await Promise.all([
+        db
+          .from("eligibility_entries")
+          .select(
+            "student_id, attendance_pct, score_total, sessions_held, eligible",
+          )
+          .eq("list_id", list.id),
+        list.authorized_by
+          ? db
+              .from("profiles")
+              .select("surname, first_name")
+              .eq("id", list.authorized_by)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]),
+      "entries, authoriser",
+    );
 
     const ids = (entries ?? []).map((row) => row.student_id);
-    const { data: people } = ok(ids.length
-      ? await db
-          .from("students")
-          .select("id, matric_no, profiles!students_id_fkey(surname, first_name, other_names)")
-          .in("id", ids)
-      : { data: [] }, "people");
+    const { data: people } = ok(
+      ids.length
+        ? await db
+            .from("students")
+            .select(
+              "id, matric_no, profiles!students_id_fkey(surname, first_name, other_names)",
+            )
+            .in("id", ids)
+        : { data: [] },
+      "people",
+    );
 
     const byId = new Map((people ?? []).map((row) => [row.id, row]));
 
@@ -489,7 +619,9 @@ export async function loadEligibilityList(courseId?: string): Promise<Eligibilit
         })
         .sort((a, b) => a.matricNo.localeCompare(b.matricNo)),
       authorizedAt: list.authorized_at ?? null,
-      authorizedBy: authoriser ? `${authoriser.first_name} ${authoriser.surname}` : null,
+      authorizedBy: authoriser
+        ? `${authoriser.first_name} ${authoriser.surname}`
+        : null,
     };
   }
 
@@ -559,14 +691,22 @@ export async function loadGraceScreen(): Promise<GraceScreen> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: session } = ok(await db
-    .from("academic_sessions")
-    .select("id")
-    .eq("is_active", true)
-    .single(), "session");
+  const { data: session } = ok(
+    await db
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_active", true)
+      .single(),
+    "session",
+  );
 
-  const [{ data: periods }, { data: students }, { data: closedWindows }, { data: confirmed }] =
-    allOk(await Promise.all([
+  const [
+    { data: periods },
+    { data: students },
+    { data: closedWindows },
+    { data: confirmed },
+  ] = allOk(
+    await Promise.all([
       db
         .from("grace_periods")
         .select(
@@ -585,13 +725,17 @@ export async function loadGraceScreen(): Promise<GraceScreen> {
         .select("student_id, semester")
         .eq("academic_session_id", session?.id ?? "")
         .eq("status", "confirmed"),
-    ]), "periods, students, closedWindows, confirmed");
+    ]),
+    "periods, students, closedWindows, confirmed",
+  );
 
   // A student is shut out when some semester's window has closed and they
   // never confirmed for it. Computed the same way `grace_period_impact()`
   // computes it, because the screen's number and the number stored on the
   // record must be the same number.
-  const closedSemesters = (closedWindows ?? []).map((row) => Number(row.semester));
+  const closedSemesters = (closedWindows ?? []).map((row) =>
+    Number(row.semester),
+  );
   const confirmedFor = new Set(
     (confirmed ?? []).map((row) => `${row.student_id}:${row.semester}`),
   );
@@ -599,23 +743,35 @@ export async function loadGraceScreen(): Promise<GraceScreen> {
   const shutOutIds = new Set(
     (students ?? [])
       .filter((student) =>
-        closedSemesters.some((semester) => !confirmedFor.has(`${student.id}:${semester}`)),
+        closedSemesters.some(
+          (semester) => !confirmedFor.has(`${student.id}:${semester}`),
+        ),
       )
       .map((student) => student.id),
   );
 
   // Lectures they are being marked absent from while they stay shut out. The
   // number that makes the decision concrete rather than procedural.
-  const { data: missed } = ok(shutOutIds.size
-    ? await db
-        .from("session_scores")
-        .select("student_id, score")
-        .in("student_id", [...shutOutIds])
-    : { data: [] }, "missed");
+  const { data: missed } = ok(
+    shutOutIds.size
+      ? await db
+          .from("session_scores")
+          .select("student_id, score")
+          .in("student_id", [...shutOutIds])
+      : { data: [] },
+    "missed",
+  );
 
-  const lecturesMissed = (missed ?? []).filter((row) => Number(row.score) === 0).length;
+  const lecturesMissed = (missed ?? []).filter(
+    (row) => Number(row.score) === 0,
+  ).length;
 
-  const levelCounts: Record<string, number> = { "100": 0, "200": 0, "300": 0, "400": 0 };
+  const levelCounts: Record<string, number> = {
+    "100": 0,
+    "200": 0,
+    "300": 0,
+    "400": 0,
+  };
   for (const student of students ?? []) {
     if (!shutOutIds.has(student.id)) continue;
     const key = String(student.level ?? "");
@@ -625,7 +781,9 @@ export async function loadGraceScreen(): Promise<GraceScreen> {
   const today = new Date().toISOString().slice(0, 10);
 
   const records: GracePeriodRecord[] = (periods ?? []).map((row) => {
-    const person = one(row.profiles as unknown as { surname: string; first_name: string });
+    const person = one(
+      row.profiles as unknown as { surname: string; first_name: string },
+    );
     return {
       id: row.id,
       scope: scopeLabel(row.scope, row.level),
@@ -639,7 +797,8 @@ export async function loadGraceScreen(): Promise<GraceScreen> {
   });
 
   const active =
-    records.find((record) => !record.revokedAt && record.expiresOn >= today) ?? null;
+    records.find((record) => !record.revokedAt && record.expiresOn >= today) ??
+    null;
 
   return {
     active,
@@ -667,40 +826,57 @@ export async function loadDisputes(): Promise<AttendanceDispute[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: rows } = ok(await db
-    .from("attendance_disputes")
-    .select(
-      "id, student_id, checkpoint_id, student_note, status, raised_at, students(matric_no, profiles!students_id_fkey(surname, first_name, other_names)), session_instances(held_on, courses(code))",
-    )
-    .eq("status", "open")
-    .order("raised_at", { ascending: false }), "rows");
+  const { data: rows } = ok(
+    await db
+      .from("attendance_disputes")
+      .select(
+        "id, student_id, checkpoint_id, student_note, status, raised_at, students(matric_no, profiles!students_id_fkey(surname, first_name, other_names)), session_instances(held_on, courses(code))",
+      )
+      .eq("status", "open")
+      .order("raised_at", { ascending: false }),
+    "rows",
+  );
 
   if (!rows || rows.length === 0) return [];
 
   // What the system actually recorded, which is the first thing the HOD needs
   // — a rejection for being outside the hall reads very differently from one
   // for a code that had already expired.
-  const checkpointIds = rows.map((row) => row.checkpoint_id).filter(Boolean) as string[];
-  const { data: marks } = ok(checkpointIds.length
-    ? await db
-        .from("attendance_marks")
-        .select("student_id, checkpoint_id, reject_reason")
-        .in("checkpoint_id", checkpointIds)
-    : { data: [] }, "marks");
+  const checkpointIds = rows
+    .map((row) => row.checkpoint_id)
+    .filter(Boolean) as string[];
+  const { data: marks } = ok(
+    checkpointIds.length
+      ? await db
+          .from("attendance_marks")
+          .select("student_id, checkpoint_id, reject_reason")
+          .in("checkpoint_id", checkpointIds)
+      : { data: [] },
+    "marks",
+  );
 
   return rows.map((row) => {
     const student = one(
       row.students as unknown as {
         matric_no: string;
-        profiles: { surname: string; first_name: string; other_names: string | null } | null;
+        profiles: {
+          surname: string;
+          first_name: string;
+          other_names: string | null;
+        } | null;
       },
     );
     const person = one(student?.profiles);
     const instance = one(
-      row.session_instances as unknown as { held_on: string; courses: { code: string } | null },
+      row.session_instances as unknown as {
+        held_on: string;
+        courses: { code: string } | null;
+      },
     );
     const mark = (marks ?? []).find(
-      (entry) => entry.student_id === row.student_id && entry.checkpoint_id === row.checkpoint_id,
+      (entry) =>
+        entry.student_id === row.student_id &&
+        entry.checkpoint_id === row.checkpoint_id,
     );
 
     return {
@@ -744,7 +920,9 @@ export type StudentRecord = {
  * Three screens computing the same figure three ways is how they end up
  * disagreeing in front of the student it is about.
  */
-export async function loadStudentRecord(matricNo: string): Promise<StudentRecord | null> {
+export async function loadStudentRecord(
+  matricNo: string,
+): Promise<StudentRecord | null> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
@@ -757,25 +935,40 @@ export async function loadStudentRecord(matricNo: string): Promise<StudentRecord
   // Matched on the student's id, not their matric number. Audit rows record
   // whichever key the action was about — a dispute row carries the dispute's id —
   // so the student id in the metadata is the only field common to all of them.
-  const { data: rows } = ok(await db
-    .from("audit_log")
-    .select("id, actor_id, action, reason, created_at, target_id, metadata")
-    .order("created_at", { ascending: false })
-    .limit(200), "rows");
+  const { data: rows } = ok(
+    await db
+      .from("audit_log")
+      .select("id, actor_id, action, reason, created_at, target_id, metadata")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    "rows",
+  );
 
   const mine = (rows ?? []).filter(
     (row) =>
       row.target_id === standing.studentId ||
-      (row.metadata as { student_id?: string } | null)?.student_id === standing.studentId,
+      (row.metadata as { student_id?: string } | null)?.student_id ===
+        standing.studentId,
   );
 
-  const actorIds = [...new Set(mine.map((row) => row.actor_id).filter(Boolean))];
-  const { data: people } = ok(actorIds.length
-    ? await db.from("profiles").select("id, surname, first_name").in("id", actorIds)
-    : { data: [] }, "people");
+  const actorIds = [
+    ...new Set(mine.map((row) => row.actor_id).filter(Boolean)),
+  ];
+  const { data: people } = ok(
+    actorIds.length
+      ? await db
+          .from("profiles")
+          .select("id, surname, first_name")
+          .in("id", actorIds)
+      : { data: [] },
+    "people",
+  );
 
   const nameById = new Map(
-    (people ?? []).map((person) => [person.id, `${person.first_name} ${person.surname}`]),
+    (people ?? []).map((person) => [
+      person.id,
+      `${person.first_name} ${person.surname}`,
+    ]),
   );
 
   return {
@@ -783,7 +976,9 @@ export async function loadStudentRecord(matricNo: string): Promise<StudentRecord
     trail: mine.map((row) => ({
       id: row.id,
       action: row.action,
-      actor: row.actor_id ? (nameById.get(row.actor_id) ?? "Unknown account") : "Scheduled task",
+      actor: row.actor_id
+        ? (nameById.get(row.actor_id) ?? "Unknown account")
+        : "Scheduled task",
       reason: row.reason,
       createdAt: row.created_at,
     })),
@@ -814,38 +1009,52 @@ export async function loadLecturerOversight(): Promise<LecturerOversight[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: lecturers } = ok(await db
-    .from("profiles")
-    .select("id, surname, first_name")
-    .eq("role", "lecturer")
-    .order("surname"), "lecturers");
+  const { data: lecturers } = ok(
+    await db
+      .from("profiles")
+      .select("id, surname, first_name")
+      .eq("role", "lecturer")
+      .order("surname"),
+    "lecturers",
+  );
 
   const lecturerIds = (lecturers ?? []).map((row) => row.id);
   if (lecturerIds.length === 0) return [];
 
-  const { data: courses } = ok(await db
-    .from("courses")
-    .select("id, lecturer_id")
-    .in("lecturer_id", lecturerIds), "courses");
+  const { data: courses } = ok(
+    await db
+      .from("courses")
+      .select("id, lecturer_id")
+      .in("lecturer_id", lecturerIds),
+    "courses",
+  );
 
   const courseIds = (courses ?? []).map((course) => course.id);
   const lecturerByCourse = new Map(
     (courses ?? []).map((course) => [course.id, course.lecturer_id as string]),
   );
 
-  const [{ data: instances }, { data: batches }] = allOk(await Promise.all([
-    courseIds.length
-      ? db
-          .from("session_instances")
-          .select("id, course_id, status")
-          .in("course_id", courseIds)
-      : Promise.resolve({ data: [] }),
-    db.from("manual_attendance_batches").select("session_instance_id"),
-  ]), "instances, batches");
+  const [{ data: instances }, { data: batches }] = allOk(
+    await Promise.all([
+      courseIds.length
+        ? db
+            .from("session_instances")
+            .select("id, course_id, status")
+            .in("course_id", courseIds)
+        : Promise.resolve({ data: [] }),
+      db.from("manual_attendance_batches").select("session_instance_id"),
+    ]),
+    "instances, batches",
+  );
 
-  const batched = new Set((batches ?? []).map((row) => row.session_instance_id));
+  const batched = new Set(
+    (batches ?? []).map((row) => row.session_instance_id),
+  );
 
-  const tally = new Map<string, Omit<LecturerOversight, "lecturerId" | "name">>();
+  const tally = new Map<
+    string,
+    Omit<LecturerOversight, "lecturerId" | "name">
+  >();
   for (const id of lecturerIds) {
     tally.set(id, { sessionsHeld: 0, paperBatches: 0, cancelled: 0 });
   }
@@ -873,7 +1082,11 @@ export async function loadLecturerOversight(): Promise<LecturerOversight[]> {
   return (lecturers ?? []).map((lecturer) => ({
     lecturerId: lecturer.id,
     name: `${lecturer.first_name} ${lecturer.surname}`,
-    ...(tally.get(lecturer.id) ?? { sessionsHeld: 0, paperBatches: 0, cancelled: 0 }),
+    ...(tally.get(lecturer.id) ?? {
+      sessionsHeld: 0,
+      paperBatches: 0,
+      cancelled: 0,
+    }),
   }));
 }
 
@@ -898,12 +1111,15 @@ export async function messageAudience(
   programme: string | null = null,
 ): Promise<number> {
   const db = createServiceClient();
-  const { data } = ok(await db.rpc("hod_message_audience", {
-    p_scope: scope,
-    p_target: target,
-    p_level: level,
-    p_programme: programme,
-  }), "the message audience count");
+  const { data } = ok(
+    await db.rpc("hod_message_audience", {
+      p_scope: scope,
+      p_target: target,
+      p_level: level,
+      p_programme: programme,
+    }),
+    "the message audience count",
+  );
   return Number(data ?? 0);
 }
 
@@ -950,13 +1166,16 @@ export async function loadSentMessages(): Promise<SentMessage[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data } = ok(await db
-    .from("hod_messages")
-    .select(
-      "id, scope, level, programme, subject, body, recipients, sent_at, courses(code), students(matric_no)",
-    )
-    .order("sent_at", { ascending: false })
-    .limit(30), "sent messages");
+  const { data } = ok(
+    await db
+      .from("hod_messages")
+      .select(
+        "id, scope, level, programme, subject, body, recipients, sent_at, courses(code), students(matric_no)",
+      )
+      .order("sent_at", { ascending: false })
+      .limit(30),
+    "sent messages",
+  );
 
   return (data ?? []).map((row) => {
     const course = one(row.courses as unknown as { code: string });
@@ -1001,9 +1220,12 @@ export async function loadPaymentCompliance(): Promise<PaymentComplianceRow[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data } = ok(await db.rpc("payment_compliance_report", {
-    p_academic_session_id: null,
-  }), "the payment compliance report");
+  const { data } = ok(
+    await db.rpc("payment_compliance_report", {
+      p_academic_session_id: null,
+    }),
+    "the payment compliance report",
+  );
 
   return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
     level: Number(row.level ?? 0),
@@ -1022,17 +1244,23 @@ export async function loadCourseChoices(): Promise<CourseChoice[]> {
   await requireHod();
   const db = createUserClient(await currentAccessToken());
 
-  const { data: session } = ok(await db
-    .from("academic_sessions")
-    .select("id")
-    .eq("is_active", true)
-    .maybeSingle(), "session");
+  const { data: session } = ok(
+    await db
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_active", true)
+      .maybeSingle(),
+    "session",
+  );
 
-  const { data } = ok(await db
-    .from("courses")
-    .select("id, code, title")
-    .eq("academic_session_id", session?.id ?? "")
-    .order("code"), "the course catalogue");
+  const { data } = ok(
+    await db
+      .from("courses")
+      .select("id, code, title")
+      .eq("academic_session_id", session?.id ?? "")
+      .order("code"),
+    "the course catalogue",
+  );
 
   return (data ?? []).map((row) => ({
     courseId: row.id,

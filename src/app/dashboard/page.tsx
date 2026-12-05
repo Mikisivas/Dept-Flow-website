@@ -19,7 +19,11 @@ import {
 import { currentUser } from "@/lib/auth/current-user";
 import { loadStudentRegistration } from "@/lib/data/courses";
 import { requireStudent } from "@/lib/data/require-student";
-import { displayNameFamiliar, formatScore } from "@/lib/format";
+import {
+  displayNameFamiliar,
+  formatScore,
+  fullSessionsNeeded,
+} from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Your attendance",
@@ -66,6 +70,27 @@ export default async function DashboardPage() {
     (sum, course) => sum + course.sessionsHeld,
     0,
   );
+
+  // Lectures still to come, per course, from the forecast. A course with no
+  // forecast yet (too little history) is simply absent: its meter keeps the
+  // plain sentence rather than guessing.
+  const remainingByCourse = new Map(
+    forecasts.map((forecast) => [
+      forecast.courseId,
+      Math.max(0, forecast.lecturesExpected - forecast.lecturesHeld),
+    ]),
+  );
+
+  // Can this course still reach the line if every remaining lecture is
+  // attended? The same test the server uses before telling a student so.
+  function canStillReach(courseId: string): boolean {
+    const course = courses.find((item) => item.courseId === courseId);
+    const remaining = remainingByCourse.get(courseId);
+    if (!course || remaining === undefined) return true;
+    return (
+      fullSessionsNeeded(course.attendedCount, course.sessionsHeld) <= remaining
+    );
+  }
 
   return (
     <AppShell role="student">
@@ -138,7 +163,16 @@ export default async function DashboardPage() {
               className="mt-3"
               attendedCount={totalAttended}
               sessionsHeld={totalHeld}
+              showSentence={false}
             />
+            {/* No "attend N more in a row" here. The line applies to each course
+                separately, so a pooled number names an action that decides
+                nothing — and with a few lectures left per course it can name
+                one that cannot happen. */}
+            <p className="mt-3 text-[13px] leading-relaxed text-muted">
+              The 75% line applies to each course separately, so what matters is
+              where each one is heading.
+            </p>
           </section>
 
           {/* Where each course is HEADED, worst first.
@@ -157,7 +191,11 @@ export default async function DashboardPage() {
               </h2>
               <div className="mt-3 flex flex-col gap-3">
                 {forecasts.map((forecast) => (
-                  <ForecastPanel key={forecast.courseId} forecast={forecast} />
+                  <ForecastPanel
+                    key={forecast.courseId}
+                    forecast={forecast}
+                    reachable={canStillReach(forecast.courseId)}
+                  />
                 ))}
               </div>
             </section>
@@ -221,6 +259,7 @@ export default async function DashboardPage() {
                     className="mt-4"
                     attendedCount={course.attendedCount}
                     sessionsHeld={course.sessionsHeld}
+                    lecturesRemaining={remainingByCourse.get(course.courseId)}
                   />
 
                   {course.sessions.length > 0 ? (

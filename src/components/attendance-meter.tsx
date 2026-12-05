@@ -19,6 +19,14 @@ type AttendanceMeterProps = {
   thresholdPct?: number;
   /** Suppresses the sentence when the caller supplies its own. */
   showSentence?: boolean;
+  /**
+   * How many lectures are still to come, when the caller knows.
+   *
+   * Without it the sentence can promise a student "attend 21 more lectures in a
+   * row" in a course with two left — arithmetically true and impossible. With
+   * it, a target that no remaining lectures can reach is said plainly instead.
+   */
+  lecturesRemaining?: number;
   className?: string;
 };
 
@@ -27,6 +35,7 @@ export function AttendanceMeter({
   sessionsHeld,
   thresholdPct = 75,
   showSentence = true,
+  lecturesRemaining,
   className,
 }: AttendanceMeterProps) {
   const pct = attendancePct(attendedCount, sessionsHeld);
@@ -101,7 +110,7 @@ export function AttendanceMeter({
 
       {showSentence ? (
         <p className="text-[15px] leading-relaxed text-slate">
-          {sentence({ pct, needed, nothingHeld, thresholdPct })}
+          {sentence({ pct, needed, nothingHeld, thresholdPct, lecturesRemaining })}
         </p>
       ) : null}
     </div>
@@ -117,11 +126,13 @@ function sentence({
   needed,
   nothingHeld,
   thresholdPct,
+  lecturesRemaining,
 }: {
   pct: number;
   needed: number;
   nothingHeld: boolean;
   thresholdPct: number;
+  lecturesRemaining?: number;
 }) {
   // Comes first: with no denominator every branch below is arithmetically true
   // and wrong to say out loud.
@@ -131,6 +142,17 @@ function sentence({
 
   if (pct >= thresholdPct) {
     return `You're above the ${thresholdPct}% line. Keep it there.`;
+  }
+
+  // Below the line and the line is out of reach: say so rather than name a
+  // number of lectures that do not exist. The same test the server applies when
+  // it decides whether to warn a student that the target is unreachable.
+  if (lecturesRemaining !== undefined && needed > lecturesRemaining) {
+    return lecturesRemaining === 0
+      ? "No more lectures are scheduled, so this is where you finish."
+      : `${thresholdPct}% can no longer be reached here — even attending the ${
+          lecturesRemaining === 1 ? "one lecture" : `${lecturesRemaining} lectures`
+        } left falls short.`;
   }
 
   if (needed === 1) {

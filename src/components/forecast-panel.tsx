@@ -28,13 +28,24 @@ import { cn } from "@/lib/utils";
  * typing a number and pressing a button.
  */
 
-const TONE: Record<CourseForecast["tier"], { border: string; fill: string; text: string }> = {
+const TONE: Record<
+  CourseForecast["tier"],
+  { border: string; fill: string; text: string }
+> = {
   safe: { border: "border-ok", fill: "bg-ok-tint", text: "text-ok" },
   // Watch carries no alarm colour: it is not a warning, it is "you have no
   // room left", and dressing it in red would leave nothing louder for the
   // students who are actually failing.
-  watch: { border: "border-line", fill: "bg-surface-sunken", text: "text-slate" },
-  critical: { border: "border-danger", fill: "bg-danger-tint", text: "text-danger" },
+  watch: {
+    border: "border-line",
+    fill: "bg-surface-sunken",
+    text: "text-slate",
+  },
+  critical: {
+    border: "border-danger",
+    fill: "bg-danger-tint",
+    text: "text-danger",
+  },
 };
 
 type WhatIf = {
@@ -44,12 +55,27 @@ type WhatIf = {
   remaining: number;
 };
 
-export function ForecastPanel({ forecast }: { forecast: CourseForecast }) {
+export function ForecastPanel({
+  forecast,
+  reachable = true,
+}: {
+  forecast: CourseForecast;
+  /**
+   * False when even attending every lecture still to come finishes below the
+   * line. The forecast row alone cannot say so — "must attend every remaining
+   * lecture" is also what a student who CAN still make it is told — so the
+   * caller, which has the student's own attended count, passes the answer in.
+   */
+  reachable?: boolean;
+}) {
   const [missing, setMissing] = useState(0);
   const [result, setResult] = useState<WhatIf | null>(null);
   const [failed, setFailed] = useState(false);
 
-  const remaining = Math.max(0, forecast.lecturesExpected - forecast.lecturesHeld);
+  const remaining = Math.max(
+    0,
+    forecast.lecturesExpected - forecast.lecturesHeld,
+  );
   const tone = TONE[forecast.tier];
 
   /**
@@ -69,7 +95,10 @@ export function ForecastPanel({ forecast }: { forecast: CourseForecast }) {
         const response = await fetch("/api/what-if", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ courseId: forecast.courseId, missNext: missing }),
+          body: JSON.stringify({
+            courseId: forecast.courseId,
+            missNext: missing,
+          }),
         });
         const body = await response.json();
         if (cancelled) return;
@@ -94,25 +123,48 @@ export function ForecastPanel({ forecast }: { forecast: CourseForecast }) {
     <section className={cn("rounded-lg border p-4", tone.border, tone.fill)}>
       <div className="flex items-start gap-3">
         {forecast.tier === "safe" ? (
-          <CheckCircle2 className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)} aria-hidden="true" />
+          <CheckCircle2
+            className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)}
+            aria-hidden="true"
+          />
         ) : forecast.tier === "critical" ? (
-          <TriangleAlert className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)} aria-hidden="true" />
+          <TriangleAlert
+            className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)}
+            aria-hidden="true"
+          />
         ) : (
-          <TrendingDown className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)} aria-hidden="true" />
+          <TrendingDown
+            className={cn("mt-0.5 h-5 w-5 shrink-0", tone.text)}
+            aria-hidden="true"
+          />
         )}
 
         <div className="min-w-0">
           <h3 className="text-[15px] font-semibold text-ink">
             <span translate="no">{forecast.courseCode}</span>
             {" · "}
-            <span className="tabular">{formatPercent(forecast.projectedPct)}</span> projected
+            <span className="tabular">
+              {formatPercent(forecast.projectedPct)}
+            </span>{" "}
+            projected
           </h3>
 
           <p className="mt-1 text-[14px] leading-relaxed text-slate">
             {remaining === 0 ? (
               <>No more lectures are scheduled, so this is where you finish.</>
             ) : forecast.tier === "critical" ? (
-              forecast.canStillMiss === 0 ? (
+              forecast.canStillMiss === 0 && !reachable ? (
+                <>
+                  75% can no longer be reached on this course. Even attending{" "}
+                  <strong className="font-semibold text-ink tabular">
+                    {remaining === 1
+                      ? "the one lecture"
+                      : `all ${remaining} lectures`}
+                  </strong>{" "}
+                  left finishes below the line. Attendance alone cannot fix this
+                  now — speak to the department office about a dispute.
+                </>
+              ) : forecast.canStillMiss === 0 ? (
                 <>
                   You need{" "}
                   <strong className="font-semibold text-ink tabular">
@@ -135,7 +187,8 @@ export function ForecastPanel({ forecast }: { forecast: CourseForecast }) {
               )
             ) : forecast.tier === "watch" ? (
               <>
-                You&apos;re on track to land just above the line with nothing spare. You can miss{" "}
+                You&apos;re on track to land just above the line with nothing
+                spare. You can miss{" "}
                 <strong className="font-semibold text-ink tabular">
                   {forecast.canStillMiss}
                 </strong>{" "}
@@ -209,7 +262,10 @@ export function ForecastPanel({ forecast }: { forecast: CourseForecast }) {
                 >
                   {formatPercent(result.resultingPct)}
                 </strong>{" "}
-                — {result.stillEligible ? "still eligible." : "not eligible for the exam."}
+                —{" "}
+                {result.stillEligible
+                  ? "still eligible."
+                  : "not eligible for the exam."}
               </>
             ) : (
               "…"

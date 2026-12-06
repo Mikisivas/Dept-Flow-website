@@ -7,11 +7,11 @@ Where the project's own older documents contradict this, the code is authoritati
 the contradiction is flagged.
 
 **Purpose.** Reference material for writing the thesis. It covers what the system does,
-how each mechanism works, and — most usefully for Chapters One, Three and Five — *why*
+how each mechanism works, and — most usefully for Chapters One, Three and Five — _why_
 each design decision was taken, since those rationales are what a committee will probe.
 
-**Name.** The thesis is titled *Development of an Examination-Eligibility Alert System
-for Rev. Fr. Moses Orshio Adasu University, Makurdi*, scoped to the Department of
+**Name.** The thesis is titled _Development of an Examination-Eligibility Alert System
+for Rev. Fr. Moses Orshio Adasu University, Makurdi_, scoped to the Department of
 Mathematics and Computer Science, Faculty of Science. The system was developed under the
 working name "Dept-Flow", which survives only in the repository and in internal
 identifiers. In the thesis it is the Examination-Eligibility Alert System (EEAS). It is
@@ -34,8 +34,8 @@ instructions:
 > finish, per course, not a tally of where they are.
 
 That distinction is the thesis. Almost every attendance system in the literature
-improves the *accuracy of a retrospective record*. The EEAS's contribution is the
-*projection*: it computes where each student will end the semester in each course, from
+improves the _accuracy of a retrospective record_. The EEAS's contribution is the
+_projection_: it computes where each student will end the semester in each course, from
 around week five, while there is still time for the answer to change.
 
 Four roles reach it through a browser at a URL: student, lecturer, Head of Department
@@ -55,7 +55,7 @@ Four roles reach it through a browser at a URL: student, lecturer, Head of Depar
    personal data the institution must then hold, secure and justify, and by placing
    hardware in every teaching venue.
 4. **Coupling fees to attendance corrupts the academic record.** Where a system makes
-   the *recording* of attendance conditional on payment, the register stops describing
+   the _recording_ of attendance conditional on payment, the register stops describing
    who attended and begins describing who has paid, and the two cannot afterwards be
    separated.
 
@@ -72,11 +72,11 @@ all six design mockups describe the superseded design.
 
 The revision reversed three original premises:
 
-| Original design | Current design |
-|---|---|
-| Two checkpoints per lecture, a token plus GPS, distance and proxy checks | **Trust-based.** One short-lived code per lecture. No GPS, no distance check, no spoofing detection. |
-| Dues compliance gated whether attendance *counted* | **Decoupled.** A lecture counts whether or not a naira has been paid. Dues and attendance meet in exactly one place: the exam permit needs both. |
-| Nothing gated attendance | **Semester registration does.** Past the deadline an unconfirmed student cannot log attendance, and confirming late backfills an absence for every lecture missed in between. |
+| Original design                                                          | Current design                                                                                                                                                                |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two checkpoints per lecture, a token plus GPS, distance and proxy checks | **Trust-based.** One short-lived code per lecture. No GPS, no distance check, no spoofing detection.                                                                          |
+| Dues compliance gated whether attendance _counted_                       | **Decoupled.** A lecture counts whether or not a naira has been paid. Dues and attendance meet in exactly one place: the exam permit needs both.                              |
+| Nothing gated attendance                                                 | **Semester registration does.** Past the deadline an unconfirmed student cannot log attendance, and confirming late backfills an absence for every lecture missed in between. |
 
 ### 3.1 How the decoupling is implemented
 
@@ -212,7 +212,7 @@ code and both are defensible at a viva:
 
 1. There is no history to train on. One session and three students is a training set to
    memorise, not to learn from.
-2. A rule can tell a student *why* they were flagged. A classifier cannot.
+2. A rule can tell a student _why_ they were flagged. A classifier cannot.
 
 **The projection.** For each student and course with at least five closed lectures:
 
@@ -243,18 +243,18 @@ fires in week two is one nobody reads in week nine."
 
 **Tiers** (threshold read from `app_config`, default 75):
 
-| Tier | Condition |
-|---|---|
-| `critical` | predicted_pct < threshold |
-| `watch` | threshold ≤ predicted_pct < 80 |
-| `safe` | predicted_pct ≥ 80 |
+| Tier       | Condition                      |
+| ---------- | ------------------------------ |
+| `critical` | predicted_pct < threshold      |
+| `watch`    | threshold ≤ predicted_pct < 80 |
+| `safe`     | predicted_pct ≥ 80             |
 
 **Patterns**, which decide what the warning says:
 
-| Pattern | Condition | Meaning |
-|---|---|---|
-| `disengagement` | slope < −0.01, **or** rate < 0.4 | Was attending and stopped, or never started. Needs a different conversation. |
-| `partial_attendance` | otherwise | Turning up sometimes, steadily, and not enough. |
+| Pattern              | Condition                        | Meaning                                                                      |
+| -------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
+| `disengagement`      | slope < −0.01, **or** rate < 0.4 | Was attending and stopped, or never started. Needs a different conversation. |
+| `partial_attendance` | otherwise                        | Turning up sometimes, steadily, and not enough.                              |
 
 **Actionable figures.** Each prediction also carries `must_attend` (how many of the
 remaining lectures are needed to finish at the threshold, capped at what remains, so a
@@ -277,8 +277,14 @@ reads it.
 The permit requires **two independent conditions**, and this is the single place where
 dues and attendance meet:
 
-1. Dues paid in full for the session.
-2. Attendance at or above the threshold in **every** registered course.
+1. Dues paid in full for the session. Outstanding dues withhold the whole permit.
+2. Attendance at or above the threshold, **course by course**. A course at or above the
+   threshold is listed on the permit as a paper the student may sit. A course below it is
+   not listed; it is named separately as not covered, with its attendance percentage. A
+   student who meets the threshold in no course receives no permit.
+
+The permit is issued only after the HOD has authorised the eligibility list for the
+session.
 
 `permit_eligibility()` returns, per course, the attendance percentage, lectures held,
 lectures remaining, how many the student must still attend, whether the threshold is
@@ -323,6 +329,18 @@ change, so a student who turned Critical while still able to recover and later r
 of slack was never sent the SMS the ladder held back for them — the final warning
 existed in the copy and the comments but was never written.
 
+Migration `20261205000100` extends this to progress. Every change of level after the
+first forecast is recorded in `risk_alerts_sent` and told, in either direction. A change
+for the worse is a warning, as above. A change for the better is a progress message: a
+Critical student who reaches Watch is told they are improving, and a student who reaches
+Safe is told they are back on track. Progress messages go by in-app alert and web push
+only, so they cost nothing. A student whose first forecast is already Safe is told
+nothing. A student who has attended enough lectures to stay at the threshold even if every
+remaining lecture is missed is told once that eligibility is secured, and is sent no
+warning afterwards. Because the move to Safe is now written down, a student who recovers
+and later falls back into Watch is warned again; before this migration the last thing on
+record was still Watch, so the second warning was never sent.
+
 The queue is drained separately from the writing of notifications, on purpose:
 `queue_notification()` runs inside whatever transaction produced the event, and a
 provider call there would hold that transaction open for as long as the provider felt
@@ -335,21 +353,21 @@ is not knowable and is never claimed.
 
 ## 7. Data model — principal entities
 
-| Entity | Role |
-|---|---|
-| `academic_sessions` | The year. One active at a time. |
-| `whitelist_entries` | The departmental register; identity is matched against it at sign-up. |
-| `profiles` / `students` | Account and student record. |
-| `courses`, `enrolments` | Offered courses per session; who is taking what, with enrolment and drop dates. |
-| `timetable_entries` | The recurring weekly slots. |
-| `session_instances` | One actual lecture. Status: scheduled, open, closed, cancelled. |
-| `session_scores` | One student's outcome for one lecture. Score 0 or 1; status provisional or confirmed. |
-| `compliance_statuses` | Fee-compliance state per student per session. |
-| `dues_periods`, `payments` | The charge for a session, and payments against it. |
-| `risk_predictions` | The forecast. Advisory; the seam for a future model. |
-| `notifications`, `notification_deliveries` | What to say, and each attempt to say it. |
-| `eligibility_lists`, `eligibility_entries` | The frozen snapshot an examination board sits with. |
-| `audit_log` | Every authority action, with actor and reason. |
+| Entity                                     | Role                                                                                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `academic_sessions`                        | The year. One active at a time.                                                       |
+| `whitelist_entries`                        | The departmental register; identity is matched against it at sign-up.                 |
+| `profiles` / `students`                    | Account and student record.                                                           |
+| `courses`, `enrolments`                    | Offered courses per session; who is taking what, with enrolment and drop dates.       |
+| `timetable_entries`                        | The recurring weekly slots.                                                           |
+| `session_instances`                        | One actual lecture. Status: scheduled, open, closed, cancelled.                       |
+| `session_scores`                           | One student's outcome for one lecture. Score 0 or 1; status provisional or confirmed. |
+| `compliance_statuses`                      | Fee-compliance state per student per session.                                         |
+| `dues_periods`, `payments`                 | The charge for a session, and payments against it.                                    |
+| `risk_predictions`                         | The forecast. Advisory; the seam for a future model.                                  |
+| `notifications`, `notification_deliveries` | What to say, and each attempt to say it.                                              |
+| `eligibility_lists`, `eligibility_entries` | The frozen snapshot an examination board sits with.                                   |
+| `audit_log`                                | Every authority action, with actor and reason.                                        |
 
 ### 7.1 Two state enumerations, often confused
 
@@ -375,19 +393,19 @@ Three from the schema above.
 
 These are the defensible positions. Each has a reason, not just a preference.
 
-| Decision | Rationale |
-|---|---|
-| Trust-based code, no GPS or biometrics | Location and biometric data are a liability acquired in exchange for a tick in a register. The department would have to hold and secure them. The residual proxy risk is accepted knowingly. |
-| A rule, not a trained model | No history to train on, and a rule can explain itself to the student it flags. |
-| Projection, not slope extrapolation | Extrapolating the trend turns one missed lecture in ten into a projected failure. |
-| Forecast advisory, never consulted by eligibility | A student's eligibility must rest on what was recorded, not on what was predicted. Enforced by test. |
-| Dues decoupled from attendance recording | An academic record must not be corrupted for an administrative reason. |
-| Business logic in the database | Every rule holds regardless of which client calls it. |
-| Service worker never caches a page | Phones are shared and resold. A cached dashboard is one student's record served from disk to whoever picks the phone up next. |
-| Attendance never confirmed before the server acknowledges | "A student who sees 'Recorded ✓' and walks away uncounted is the worst failure this system can produce." |
-| Authority actions confirm, require a reason, write an audit row | The audit row is part of the action, not a note about it. |
-| Never encode a state by colour alone | Accessibility. Orange is the brand, never a status. |
-| Query errors throw rather than render empty | PostgREST returns `data: null` beside an error, so a failed query and an empty table arrive identically. An empty list asserts "there is nothing here", and a failed query has not earned that claim. |
+| Decision                                                        | Rationale                                                                                                                                                                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trust-based code, no GPS or biometrics                          | Location and biometric data are a liability acquired in exchange for a tick in a register. The department would have to hold and secure them. The residual proxy risk is accepted knowingly.          |
+| A rule, not a trained model                                     | No history to train on, and a rule can explain itself to the student it flags.                                                                                                                        |
+| Projection, not slope extrapolation                             | Extrapolating the trend turns one missed lecture in ten into a projected failure.                                                                                                                     |
+| Forecast advisory, never consulted by eligibility               | A student's eligibility must rest on what was recorded, not on what was predicted. Enforced by test.                                                                                                  |
+| Dues decoupled from attendance recording                        | An academic record must not be corrupted for an administrative reason.                                                                                                                                |
+| Business logic in the database                                  | Every rule holds regardless of which client calls it.                                                                                                                                                 |
+| Service worker never caches a page                              | Phones are shared and resold. A cached dashboard is one student's record served from disk to whoever picks the phone up next.                                                                         |
+| Attendance never confirmed before the server acknowledges       | "A student who sees 'Recorded ✓' and walks away uncounted is the worst failure this system can produce."                                                                                              |
+| Authority actions confirm, require a reason, write an audit row | The audit row is part of the action, not a note about it.                                                                                                                                             |
+| Never encode a state by colour alone                            | Accessibility. Orange is the brand, never a status.                                                                                                                                                   |
+| Query errors throw rather than render empty                     | PostgREST returns `data: null` beside an error, so a failed query and an empty table arrive identically. An empty list asserts "there is nothing here", and a failed query has not earned that claim. |
 
 ---
 
@@ -411,10 +429,10 @@ These are the defensible positions. Each has a reason, not just a preference.
 
 ## 10. Verification and evaluation
 
-| Check | Scale |
-|---|---|
-| Schema assertions against a local PostgreSQL | 451 |
-| Select-column checks (every column any query asks for exists) | 510 |
+| Check                                                                | Scale                   |
+| -------------------------------------------------------------------- | ----------------------- |
+| Schema assertions against a local PostgreSQL                         | 462                     |
+| Select-column checks (every column any query asks for exists)        | 510                     |
 | Application test suites (Paystack, account, timetable, query-result) | 4 suites, 99 assertions |
 
 The schema test also verifies that the entire schema applies **inside one transaction**,
@@ -458,19 +476,19 @@ belongs in future work.
 
 ## 12. Technology stack
 
-| Layer | Technology |
-|---|---|
-| Framework | Next.js 16.2.12 (App Router), React 19.2.4 |
-| Language | TypeScript 5 |
-| Styling | Tailwind CSS 4; Radix UI primitives with class-variance-authority, clsx, tailwind-merge |
-| Icons | lucide-react |
-| Runtime | Node 22 |
-| Database | Supabase (PostgreSQL) with row-level security; 84 PL/pgSQL functions |
-| Extensions | pgcrypto (in migrations); pg_cron and pg_net enabled by the operator |
-| Auth | Self-signed JWT via `jose`; Argon2 and bcrypt password hashing |
-| Payments | Paystack, called directly over HTTPS; no SDK |
-| Push | web-push with VAPID |
-| Other | qrcode for the permit QR; progressive web app manifest and service worker |
+| Layer      | Technology                                                                              |
+| ---------- | --------------------------------------------------------------------------------------- |
+| Framework  | Next.js 16.2.12 (App Router), React 19.2.4                                              |
+| Language   | TypeScript 5                                                                            |
+| Styling    | Tailwind CSS 4; Radix UI primitives with class-variance-authority, clsx, tailwind-merge |
+| Icons      | lucide-react                                                                            |
+| Runtime    | Node 22                                                                                 |
+| Database   | Supabase (PostgreSQL) with row-level security; 84 PL/pgSQL functions                    |
+| Extensions | pgcrypto (in migrations); pg_cron and pg_net enabled by the operator                    |
+| Auth       | Self-signed JWT via `jose`; Argon2 and bcrypt password hashing                          |
+| Payments   | Paystack, called directly over HTTPS; no SDK                                            |
+| Push       | web-push with VAPID                                                                     |
+| Other      | qrcode for the permit QR; progressive web app manifest and service worker               |
 
 **Not present:** FastAPI, Python, Redis, scikit-learn. They were in the original plan,
 none of them reached the build, and the forecast is a PostgreSQL function. `CLAUDE.md`
@@ -529,5 +547,5 @@ to receive notifications when not open, without an application store.
 - The system is the **Examination-Eligibility Alert System (EEAS)**. "Dept-Flow" was the
   working name; do not use it in the thesis.
 - Registration identity is **matric number + surname + level**. No date of birth.
-- An *academic session* (`2025/2026`) and a *lecture session* are different things;
+- An _academic session_ (`2025/2026`) and a _lecture session_ are different things;
   keep the terms distinct in writing.

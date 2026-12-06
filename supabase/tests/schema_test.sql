@@ -4540,6 +4540,179 @@ begin
     'Scenario E is Critical at session 8 while attendance so far stands at 75% — the warning a tally would never give'
   );
 
+  -- Progress is told as well as decay. Scenario E climbs back: Watch at 10,
+  -- Safe at 12. Each step up is recorded and told, and nothing else repeats.
+  perform assert_true(
+    not exists (
+      select 1 from scenario_log
+      where scenario = 'E'
+        and ((session in (8, 9) and alerts <> 1)
+          or (session in (10, 11) and alerts <> 2)
+          or (session = 12 and alerts <> 3))
+    ),
+    'Scenario E is warned once at Critical, then told of each step back up: at session 10 (Watch) and at 12 (Safe)'
+  );
+
+  perform assert_true(
+    not exists (
+      select 1
+      from risk_alerts_sent ra
+      join scenario_students ss on ss.student_id = ra.student_id and ss.scenario = 'E'
+      join notification_deliveries nd on nd.notification_id = ra.notification_id
+      where ra.course_id = v_course
+        and ra.tier in ('watch', 'safe')
+        and nd.channel in ('whatsapp', 'sms')
+    ),
+    'the progress messages cost nothing — in-app and Web Push only, never WhatsApp or SMS'
+  );
+
+  perform assert_true(
+    not exists (
+      select 1
+      from risk_alerts_sent ra
+      join scenario_students ss on ss.student_id = ra.student_id and ss.scenario = 'E'
+      join notifications n on n.id = ra.notification_id
+      where ra.course_id = v_course
+        and ra.tier in ('watch', 'safe')
+        and n.kind <> 'risk_nudge'
+    ),
+    'and they are filed as nudges, not as warnings'
+  );
+
+  perform assert_true(
+    send_risk_alerts() = 0,
+    'run again with nothing changed, the alerts stay silent'
+  );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Relapse after recovery, and eligibility secured
+-- ---------------------------------------------------------------------------
+--
+-- Two behaviours the five scenarios cannot reach in twelve sessions.
+--
+-- A student warned about Watch who recovers to Safe and falls back used to hear
+-- nothing the second time, because Safe was never written down and the last
+-- thing on record was still Watch. And a student who has already attended 15 of
+-- the 20 lectures cannot drop below 75% whatever they do next, which is only
+-- true from the fifteenth lecture on.
+
+do $$
+declare
+  v_course   uuid := gen_random_uuid();
+  v_entry    uuid;
+  v_lecture  uuid;
+  v_relapse  uuid := gen_random_uuid();
+  v_perfect  uuid := gen_random_uuid();
+  v_pattern  text := '1111110111011100';
+  i          integer;
+begin
+  create temp table relapse_log (who text, session integer, tier text, alerts integer) on commit drop;
+
+  insert into courses (id, academic_session_id, code, title, level, kind, credit_units,
+                       semester, lecturer_id, planned_lectures)
+  values (v_course, '11111111-1111-1111-1111-111111111111', 'CMP 394', 'Relapse Fixture',
+          300, 'core', 3, 1, '33333333-3333-3333-3333-333333333301', 20);
+
+  insert into timetable_entries (academic_session_id, course_id, day_of_week, start_time, end_time, venue_id)
+  values ('11111111-1111-1111-1111-111111111111', v_course, 4, '09:00', '11:00',
+          '22222222-2222-2222-2222-222222222201')
+  returning id into v_entry;
+
+  insert into profiles (id, role, surname, first_name, phone)
+  values (v_relapse, 'student', 'Relapse', 'Student', '+2348050088001'),
+         (v_perfect, 'student', 'Perfect', 'Student', '+2348050088002');
+  insert into students (id, matric_no, level)
+  values (v_relapse, 'CMP/2024/881', 300), (v_perfect, 'CMP/2024/882', 300);
+  insert into enrolments (student_id, course_id, source, enrolled_on)
+  values (v_relapse, v_course, 'core', session_day(0)),
+         (v_perfect, v_course, 'core', session_day(0));
+
+  for i in 1..16 loop
+    v_lecture := gen_random_uuid();
+    insert into session_instances (id, course_id, timetable_entry_id, held_on, venue_id,
+                                  type, status, closed_at, created_by)
+    values (v_lecture, v_course, v_entry, session_day(i),
+            '22222222-2222-2222-2222-222222222201', 'recurring', 'closed', now(),
+            '33333333-3333-3333-3333-333333333301');
+
+    -- The relapse student misses sessions 7, 11, 15 and 16 and is present at
+    -- the rest; the other student never misses one.
+    insert into session_scores (student_id, session_instance_id, score, source)
+    values
+      (v_relapse, v_lecture, case when substr(v_pattern, i, 1) = '1' then 1.0 else 0 end, 'digital'),
+      (v_perfect, v_lecture, 1.0, 'digital');
+
+    perform compute_risk_predictions();
+    perform send_risk_alerts();
+
+    insert into relapse_log
+    select w.who, i,
+           (select rp.tier::text from risk_predictions rp
+             where rp.student_id = w.sid and rp.course_id = v_course),
+           (select count(*) from risk_alerts_sent ra
+             where ra.student_id = w.sid and ra.course_id = v_course)
+    from (values ('relapse', v_relapse), ('perfect', v_perfect)) as w(who, sid);
+  end loop;
+
+  perform assert_true(
+    not exists (
+      select 1 from relapse_log
+      where who = 'relapse'
+        and ((session between 5 and 10 and alerts <> 0)
+          or (session = 11 and (tier <> 'watch' or alerts <> 1))
+          or (session = 12 and (tier <> 'safe' or alerts <> 2))
+          or (session in (13, 14) and alerts <> 2)
+          or (session = 15 and (tier <> 'watch' or alerts <> 3)))
+    ),
+    'a student warned at Watch, told when they recover to Safe, and warned again when they fall back: the second Watch is new information, not a repeat'
+  );
+
+  perform assert_true(
+    (select n.kind::text
+       from risk_alerts_sent ra join notifications n on n.id = ra.notification_id
+      where ra.student_id = v_relapse and ra.course_id = v_course and ra.tier = 'watch'
+      order by ra.sent_at desc limit 1) = 'attendance_warning',
+    'and that second Watch arrives as a warning, not as a nudge'
+  );
+
+  perform assert_true(
+    (select count(*) from risk_alerts_sent
+      where student_id = v_relapse and course_id = v_course and tier = 'safe' and stage = 'safe') = 1,
+    'the move to Safe is on record, which is what makes the relapse count'
+  );
+
+  perform assert_true(
+    not exists (select 1 from relapse_log where who = 'perfect' and session <= 14 and alerts <> 0),
+    'a student who has been Safe from the first forecast is told nothing: nothing has changed'
+  );
+
+  perform assert_true(
+    exists (select 1 from relapse_log where who = 'perfect' and session = 15 and alerts = 1)
+    and exists (select 1 from relapse_log where who = 'perfect' and session = 16 and alerts = 1),
+    'at session 15, with 15 of 20 attended, eligibility cannot be lost: one message, and no repeat at 16'
+  );
+
+  perform assert_true(
+    (select ra.stage from risk_alerts_sent ra
+      where ra.student_id = v_perfect and ra.course_id = v_course) = 'secured'
+    and (select n.title from risk_alerts_sent ra join notifications n on n.id = ra.notification_id
+          where ra.student_id = v_perfect and ra.course_id = v_course) like '%eligibility is secured%',
+    'the message says eligibility is secured'
+  );
+
+  perform assert_true(
+    not exists (
+      select 1
+      from risk_alerts_sent ra
+      join notification_deliveries nd on nd.notification_id = ra.notification_id
+      where ra.student_id = v_perfect and ra.course_id = v_course
+        and nd.channel in ('whatsapp', 'sms')
+    ),
+    'and it costs nothing: in-app and Web Push only'
+  );
+
   perform assert_true(
     send_risk_alerts() = 0,
     'run again with nothing changed, the alerts stay silent'

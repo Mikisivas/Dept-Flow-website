@@ -44,45 +44,38 @@ export default async function ConfigPage() {
         subtitle="Every change is confirmed and written to the audit log."
       />
 
-      {config.resumptionDate === null ? (
+      {config.duesAmountKobo === null ? (
         <p
           role="alert"
           className="mt-6 rounded-lg border border-danger bg-danger-tint p-4 text-[14px] leading-relaxed text-ink"
         >
-          No dues period is set for the active session. Until one is, there is no day 0 to count
-          from — nobody enters the buffer, nobody locks, and the payment portal never closes.
+          No dues amount is set for the active session. Until one is, students
+          cannot pay and the exam permit has no balance to check.
         </p>
       ) : null}
 
       <section aria-labelledby="dues-heading" className="mt-6">
         <h2 id="dues-heading" className="text-[13px] font-semibold text-slate">
-          Dues and the compliance window
+          Dues
         </h2>
         <dl className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
           <Row
             label="Dues amount"
-            value={config.duesAmountKobo === null ? "Not set" : naira(config.duesAmountKobo)}
-            detail="What every student is asked to pay this session."
+            value={
+              config.duesAmountKobo === null
+                ? "Not set"
+                : naira(config.duesAmountKobo)
+            }
+            detail="What every student is asked to pay this session. Dues are checked only when an exam permit is issued; they never affect attendance."
           />
           <Row
             label="Resumption date"
-            value={config.resumptionDate === null ? "Not set" : formatDate(config.resumptionDate)}
-            detail="Day 0. The provisional window is counted from here."
-          />
-          <Row
-            label="Provisional window"
-            value={`${config.provisionalWindowDays} days`}
-            detail="Attendance records but does not count. On day 31 unpaid students enter the buffer."
-          />
-          <Row
-            label="Verification buffer"
-            value={`${config.pendingBufferHours} hours`}
-            detail="How long a late payment has to land before the account locks. Bounded 6–12 hours."
-          />
-          <Row
-            label="Grace window"
-            value={`${config.graceWindowDays} days`}
-            detail="Default length the HOD is offered when opening a grace period."
+            value={
+              config.resumptionDate === null
+                ? "Not set"
+                : formatDate(config.resumptionDate)
+            }
+            detail="First day of the session. Used for the record only; it does not open or close payment."
           />
         </dl>
 
@@ -121,7 +114,10 @@ export default async function ConfigPage() {
       </section>
 
       <section aria-labelledby="registration-heading" className="mt-8">
-        <h2 id="registration-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="registration-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Registration windows
         </h2>
         <dl className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
@@ -147,7 +143,10 @@ export default async function ConfigPage() {
       </section>
 
       <section aria-labelledby="venues-heading" className="mt-8">
-        <h2 id="venues-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="venues-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Halls
         </h2>
         <dl className="mt-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
@@ -161,15 +160,24 @@ export default async function ConfigPage() {
           ))}
         </dl>
         <p className="mt-3 text-[13px] leading-relaxed text-muted">
-          Attendance records no location, so this system stores none — no coordinates for a hall, and
-          none for a student. There is nothing here to retain and nothing to purge.
+          Attendance records no location, so this system stores none — no
+          coordinates for a hall, and none for a student. There is nothing here
+          to retain and nothing to purge.
         </p>
       </section>
     </AppShell>
   );
 }
 
-function Row({ label, value, detail }: { label: string; value: string; detail: string }) {
+function Row({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+}) {
   return (
     <div className="px-4 py-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">

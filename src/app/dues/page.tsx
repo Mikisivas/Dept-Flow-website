@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/page-header";
 import { requireStudent } from "@/lib/data/require-student";
-import { loadPaymentHistory, reconcilePendingPayments } from "@/lib/data/payments";
+import {
+  loadPaymentHistory,
+  reconcilePendingPayments,
+} from "@/lib/data/payments";
 import { DuesPayment } from "./dues-payment";
 
 export const metadata: Metadata = {
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function DuesPage() {
-  const { student, compliance, paymentOpen, dues } = await requireStudent();
+  const { student, compliance, dues } = await requireStudent();
   // Resolve anything stuck before drawing the list, so no row shows a spinner
   // that will never stop.
   await reconcilePendingPayments(student.id);
@@ -27,7 +30,6 @@ export default async function DuesPage() {
           compliance={compliance}
           dues={dues}
           balanceKobo={dues.balanceKobo}
-          paymentOpen={paymentOpen}
           payments={payments}
         />
       </div>

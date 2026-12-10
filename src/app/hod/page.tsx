@@ -17,13 +17,25 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function HodDashboardPage() {
-  const { totalStudents, belowThreshold, trendingBelow, compliance, activeGrace, pending } =
-    await loadHodOverview();
+  const {
+    totalStudents,
+    belowThreshold,
+    trendingBelow,
+    compliance,
+    activeGrace,
+    pending,
+  } = await loadHodOverview();
 
-  const counted = compliance.cleared + compliance.provisional + compliance.locked + compliance.pending;
+  const counted = compliance.cleared + compliance.provisional;
 
   return (
-    <AppShell role="hod" counts={{ "/hod/risk": belowThreshold, "/hod/disputes": pending.disputes }}>
+    <AppShell
+      role="hod"
+      counts={{
+        "/hod/risk": belowThreshold,
+        "/hod/disputes": pending.disputes,
+      }}
+    >
       <PageHeader
         title="Department overview"
         subtitle={`${totalStudents} students across the active session`}
@@ -40,7 +52,11 @@ export default async function HodDashboardPage() {
             <strong className="font-semibold text-ink tabular">
               {activeGrace.studentsAffected}
             </strong>{" "}
-            students until <strong className="font-semibold text-ink">{formatDate(activeGrace.expiresOn)}</strong>.
+            students until{" "}
+            <strong className="font-semibold text-ink">
+              {formatDate(activeGrace.expiresOn)}
+            </strong>
+            .
           </p>
         </section>
       ) : null}
@@ -75,15 +91,24 @@ export default async function HodDashboardPage() {
       </section>
 
       <section aria-labelledby="compliance-heading" className="mt-8">
-        <h2 id="compliance-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="compliance-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Dues compliance
         </h2>
         <ul className="mt-3 flex flex-col gap-2">
           {[
-            { variant: "counted" as const, label: "Paid in full", value: compliance.cleared },
-            { variant: "unpaid" as const, label: "Still owing", value: compliance.provisional },
-            { variant: "pending" as const, label: "Payment being checked", value: compliance.pending },
-            { variant: "locked" as const, label: "Payment closed, still owing", value: compliance.locked },
+            {
+              variant: "counted" as const,
+              label: "Paid in full",
+              value: compliance.cleared,
+            },
+            {
+              variant: "unpaid" as const,
+              label: "Still owing",
+              value: compliance.provisional,
+            },
           ].map((row) => (
             <li
               key={row.label}
@@ -91,7 +116,9 @@ export default async function HodDashboardPage() {
             >
               <span className="flex min-w-0 items-center gap-3">
                 <StatusBadge variant={row.variant} />
-                <span className="truncate text-[14px] text-slate">{row.label}</span>
+                <span className="truncate text-[14px] text-slate">
+                  {row.label}
+                </span>
               </span>
               <span className="shrink-0 text-[17px] font-semibold text-ink tabular">
                 {row.value}
@@ -105,11 +132,18 @@ export default async function HodDashboardPage() {
       </section>
 
       <section aria-labelledby="pending-heading" className="mt-8">
-        <h2 id="pending-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="pending-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Waiting on you
         </h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <LinkStat href="/hod/disputes" label="Attendance disputes" value={pending.disputes} />
+          <LinkStat
+            href="/hod/disputes"
+            label="Attendance disputes"
+            value={pending.disputes}
+          />
         </div>
       </section>
     </AppShell>
@@ -144,14 +178,24 @@ function Stat({
   );
 }
 
-function LinkStat({ href, label, value }: { href: string; label: string; value: number }) {
+function LinkStat({
+  href,
+  label,
+  value,
+}: {
+  href: string;
+  label: string;
+  value: number;
+}) {
   return (
     <Link
       href={href}
       className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface p-4 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
     >
       <span className="text-[15px] text-ink">{label}</span>
-      <span className="text-[22px] font-semibold text-ink tabular">{value}</span>
+      <span className="text-[22px] font-semibold text-ink tabular">
+        {value}
+      </span>
     </Link>
   );
 }

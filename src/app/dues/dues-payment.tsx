@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, CreditCard, Lock } from "lucide-react";
-import { ComplianceBanner } from "@/components/compliance-banner";
+import { Building2, CreditCard } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { StickyActionBar } from "@/components/sticky-action-bar";
 import { Button } from "@/components/ui/button";
 import type { DuesPeriod } from "@/lib/data/fixtures";
-import type { ComplianceState, PaymentChannel, PaymentRecord } from "@/lib/types";
-import { formatDate, formatDateTime, formatDaysLeft, naira } from "@/lib/format";
+import type {
+  ComplianceState,
+  PaymentChannel,
+  PaymentRecord,
+} from "@/lib/types";
+import { formatDateTime, naira } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,7 +27,12 @@ import { cn } from "@/lib/utils";
 
 type Channel = PaymentChannel;
 
-const CHANNELS: Array<{ id: Channel; label: string; hint: string; icon: typeof CreditCard }> = [
+const CHANNELS: Array<{
+  id: Channel;
+  label: string;
+  hint: string;
+  icon: typeof CreditCard;
+}> = [
   {
     id: "card",
     label: "Card",
@@ -43,13 +51,11 @@ export function DuesPayment({
   compliance,
   dues,
   balanceKobo,
-  paymentOpen,
   payments,
 }: {
   compliance: ComplianceState;
   dues: DuesPeriod;
   balanceKobo: number;
-  paymentOpen: boolean;
   payments: PaymentRecord[];
 }) {
   const [channel, setChannel] = useState<Channel>("card");
@@ -99,18 +105,9 @@ export function DuesPayment({
   }
 
   const cleared = compliance === "cleared";
-  const pending = compliance === "pending_verification";
-  // Locked with no grace period open: the portal is shut. The form is not
-  // shown at all rather than shown and refused — a Pay button that always
-  // errors reads as a broken site, not as a passed deadline.
-  const closed = !cleared && !paymentOpen;
 
   return (
     <div className="flex flex-col gap-6">
-      {pending ? (
-        <ComplianceBanner state="pending_verification" />
-      ) : null}
-
       <section className="rounded-lg border border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -119,14 +116,15 @@ export function DuesPayment({
               {naira(dues.duesAmountKobo)}
             </p>
           </div>
-          {cleared ? <StatusBadge variant="counted" label="Paid in full" /> : null}
+          {cleared ? (
+            <StatusBadge variant="counted" label="Paid in full" />
+          ) : null}
         </div>
 
         {!cleared ? (
           <p className="mt-3 text-[14px] text-slate">
-            Deadline{" "}
-            <strong className="font-semibold text-ink">{formatDate(dues.deadline)}</strong> ·{" "}
-            <span className="tabular">{formatDaysLeft(dues.deadline)}</span>
+            Dues are checked when your exam permit is issued. Paying never
+            changes your attendance.
           </p>
         ) : null}
 
@@ -141,38 +139,30 @@ export function DuesPayment({
               <strong className="font-semibold text-ink tabular">
                 {naira(dues.paidKobo)}
               </strong>{" "}
-              so far. <strong className="font-semibold text-ink tabular">{naira(balanceKobo)}</strong>{" "}
+              so far.{" "}
+              <strong className="font-semibold text-ink tabular">
+                {naira(balanceKobo)}
+              </strong>{" "}
               is still outstanding — you can pay it in one go or in parts.
             </p>
           </div>
         ) : null}
       </section>
 
-      {closed ? (
-        <section className="rounded-lg border border-danger bg-danger-tint p-5">
-          <Lock className="h-7 w-7 text-danger" aria-hidden="true" />
-          <h2 className="mt-3 text-[19px] font-semibold text-ink">Payment has closed</h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-slate">
-            The deadline for this session passed, so dues can no longer be paid here. Your
-            attendance is unaffected and is still being recorded and counted in full.{" "}
-            {balanceKobo > 0 ? (
-              <>
-                <strong className="font-semibold text-ink tabular">{naira(balanceKobo)}</strong> is
-                still outstanding, and an exam permit needs it settled.{" "}
-              </>
-            ) : null}
-            The department office can reopen payment — speak to them.
-          </p>
-        </section>
-      ) : null}
-
-      {!cleared && !pending && !closed ? (
+      {!cleared ? (
         <section aria-labelledby="channel-heading">
-          <h2 id="channel-heading" className="text-[13px] font-semibold text-slate">
+          <h2
+            id="channel-heading"
+            className="text-[13px] font-semibold text-slate"
+          >
             How would you like to pay?
           </h2>
 
-          <div role="radiogroup" aria-labelledby="channel-heading" className="mt-3 flex flex-col gap-2">
+          <div
+            role="radiogroup"
+            aria-labelledby="channel-heading"
+            className="mt-3 flex flex-col gap-2"
+          >
             {CHANNELS.map(({ id, label, hint, icon: Icon }) => {
               const selected = channel === id;
               return (
@@ -210,20 +200,24 @@ export function DuesPayment({
           </div>
 
           <p className="mt-3 text-[13px] leading-relaxed text-muted">
-            You&apos;ll finish on Paystack&apos;s secure page and come straight back here. We never
-            see or store your card details.
+            You&apos;ll finish on Paystack&apos;s secure page and come straight
+            back here. We never see or store your card details.
           </p>
         </section>
       ) : null}
 
       <section aria-labelledby="history-heading">
-        <h2 id="history-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="history-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Payment history
         </h2>
 
         {payments.length === 0 ? (
           <p className="mt-2 rounded-lg border border-line bg-surface p-4 text-[15px] text-slate">
-            No payments yet. Anything you pay appears here with its reference number.
+            No payments yet. Anything you pay appears here with its reference
+            number.
           </p>
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
@@ -237,7 +231,10 @@ export function DuesPayment({
                     <p className="text-[15px] font-semibold text-ink tabular">
                       {naira(payment.amountKobo)}
                     </p>
-                    <p className="mt-0.5 text-[13px] text-muted tabular" translate="no">
+                    <p
+                      className="mt-0.5 text-[13px] text-muted tabular"
+                      translate="no"
+                    >
                       {payment.reference}
                     </p>
                   </div>
@@ -262,13 +259,16 @@ export function DuesPayment({
         )}
       </section>
 
-      {!cleared && !pending && !closed ? (
+      {!cleared ? (
         <StickyActionBar
-          context={`${naira(dues.duesAmountKobo)} due · ${formatDaysLeft(dues.deadline)}`}
+          context={`${naira(balanceKobo > 0 ? balanceKobo : dues.duesAmountKobo)} due`}
         >
           <div className="w-full">
             {error ? (
-              <p role="alert" className="mb-2 text-center text-[13px] text-danger">
+              <p
+                role="alert"
+                className="mb-2 text-center text-[13px] text-danger"
+              >
                 {error}
               </p>
             ) : null}
@@ -277,8 +277,15 @@ export function DuesPayment({
                 Paystack said: {hint}
               </p>
             ) : null}
-            <Button size="lg" className="w-full" aria-disabled={working} onClick={pay}>
-              {working ? "Opening Paystack…" : `Pay ${naira(dues.duesAmountKobo)}`}
+            <Button
+              size="lg"
+              className="w-full"
+              aria-disabled={working}
+              onClick={pay}
+            >
+              {working
+                ? "Opening Paystack…"
+                : `Pay ${naira(dues.duesAmountKobo)}`}
             </Button>
           </div>
         </StickyActionBar>

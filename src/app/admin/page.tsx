@@ -4,7 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/page-header";
 import { loadAdminOverview } from "@/lib/data/admin";
-import { formatDate, formatPercent } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "System overview",
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * same boundary by refusing admin the risk_predictions table.
  */
 export default async function AdminDashboardPage() {
-  const { byLevel, reconciliation, unregisteredRejectionRate, registration, duesWindow } =
+  const { byLevel, reconciliation, unregisteredRejectionRate, registration } =
     await loadAdminOverview();
 
   // `sampled` is the guard that matters. Four rejections out of six is 67% and
@@ -34,24 +34,20 @@ export default async function AdminDashboardPage() {
   const totals = byLevel.reduce(
     (acc, row) => ({
       cleared: acc.cleared + row.cleared,
-      provisional: acc.provisional + row.provisional,
-      locked: acc.locked + row.locked,
+      uncleared: acc.uncleared + row.uncleared,
     }),
-    { cleared: 0, provisional: 0, locked: 0 },
+    { cleared: 0, uncleared: 0 },
   );
-  const all = totals.cleared + totals.provisional + totals.locked;
+  const all = totals.cleared + totals.uncleared;
 
   return (
-    <AppShell role="admin" counts={{ "/admin/disputes": registration.openDisputes }}>
+    <AppShell
+      role="admin"
+      counts={{ "/admin/disputes": registration.openDisputes }}
+    >
       <PageHeader
         title="System overview"
-        subtitle={
-          duesWindow === null
-            ? "No dues period is set for this session — nothing locks until one is."
-            : duesWindow.daysRemaining > 0
-              ? `Dues window closes ${formatDate(duesWindow.deadline)} · ${duesWindow.daysRemaining} days left`
-              : `Dues window closed ${formatDate(duesWindow.deadline)}`
-        }
+        subtitle="Dues and registration at a glance."
       />
 
       {/* Students turned away because they are not registered for the course
@@ -61,23 +57,36 @@ export default async function AdminDashboardPage() {
           for, because every student it hits is in a lecture being marked
           absent from it. */}
       {spiking ? (
-        <section role="alert" className="mt-6 rounded-lg border border-danger bg-danger-tint p-4">
+        <section
+          role="alert"
+          className="mt-6 rounded-lg border border-danger bg-danger-tint p-4"
+        >
           <div className="flex gap-3">
-            <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden="true" />
+            <TriangleAlert
+              className="mt-0.5 h-5 w-5 shrink-0 text-danger"
+              aria-hidden="true"
+            />
             <div>
               <h2 className="text-[15px] font-semibold text-ink">
                 Students are being turned away{" "}
-                {Math.round(unregisteredRejectionRate.current / unregisteredRejectionRate.baseline)}× the
-                usual rate
+                {Math.round(
+                  unregisteredRejectionRate.current /
+                    unregisteredRejectionRate.baseline,
+                )}
+                × the usual rate
               </h2>
               <p className="mt-1 text-[14px] leading-relaxed text-slate">
-                <span className="tabular">{formatPercent(unregisteredRejectionRate.current)}</span> of
-                submissions were rejected because the student is not registered for the course,
-                against a baseline of{" "}
-                <span className="tabular">{formatPercent(unregisteredRejectionRate.baseline)}</span>.
-                Check the course register and the registration window before assuming it is
-                students in the wrong hall — each of these is someone in a lecture being marked
-                absent from it.
+                <span className="tabular">
+                  {formatPercent(unregisteredRejectionRate.current)}
+                </span>{" "}
+                of submissions were rejected because the student is not
+                registered for the course, against a baseline of{" "}
+                <span className="tabular">
+                  {formatPercent(unregisteredRejectionRate.baseline)}
+                </span>
+                . Check the course register and the registration window before
+                assuming it is students in the wrong hall — each of these is
+                someone in a lecture being marked absent from it.
               </p>
             </div>
           </div>
@@ -85,35 +94,46 @@ export default async function AdminDashboardPage() {
       ) : null}
 
       <section aria-labelledby="compliance-heading" className="mt-8">
-        <h2 id="compliance-heading" className="text-[13px] font-semibold text-slate">
+        <h2
+          id="compliance-heading"
+          className="text-[13px] font-semibold text-slate"
+        >
           Dues compliance by level
         </h2>
 
         <ul className="mt-3 flex flex-col gap-2">
           {byLevel.map((row) => {
-            const total = row.cleared + row.provisional + row.locked || 1;
+            const total = row.cleared + row.uncleared || 1;
             return (
-              <li key={row.level} className="rounded-lg border border-line bg-surface p-4">
+              <li
+                key={row.level}
+                className="rounded-lg border border-line bg-surface p-4"
+              >
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-[15px] font-semibold text-ink">Level {row.level}</p>
-                  <p className="text-[13px] text-muted tabular">{total} students</p>
+                  <p className="text-[15px] font-semibold text-ink">
+                    Level {row.level}
+                  </p>
+                  <p className="text-[13px] text-muted tabular">
+                    {total} students
+                  </p>
                 </div>
 
                 {/* Proportions carry a label as well as a width — never a bar
                     that has to be measured by eye. */}
                 <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-surface-sunken">
-                  <span className="bg-ok" style={{ width: `${(row.cleared / total) * 100}%` }} />
+                  <span
+                    className="bg-ok"
+                    style={{ width: `${(row.cleared / total) * 100}%` }}
+                  />
                   <span
                     className="border-y border-dashed border-cell-provisional"
-                    style={{ width: `${(row.provisional / total) * 100}%` }}
+                    style={{ width: `${(row.uncleared / total) * 100}%` }}
                   />
-                  <span className="bg-danger" style={{ width: `${(row.locked / total) * 100}%` }} />
                 </div>
 
                 <dl className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
                   <Pair label="Cleared" value={row.cleared} />
-                  <Pair label="Not yet cleared" value={row.provisional} />
-                  <Pair label="Locked" value={row.locked} />
+                  <Pair label="Not yet cleared" value={row.uncleared} />
                 </dl>
               </li>
             );
@@ -122,7 +142,8 @@ export default async function AdminDashboardPage() {
 
         {all > 0 ? (
           <p className="mt-2 text-[13px] text-muted tabular">
-            {formatPercent(Math.round((totals.cleared / all) * 100))} of the department is cleared
+            {formatPercent(Math.round((totals.cleared / all) * 100))} of the
+            department is cleared
           </p>
         ) : null}
       </section>
@@ -176,7 +197,9 @@ function Card({
       className="rounded-lg border border-line bg-surface p-4 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-text)]"
     >
       <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-1 text-[32px] leading-none font-semibold text-ink tabular">{value}</p>
+      <p className="mt-1 text-[32px] leading-none font-semibold text-ink tabular">
+        {value}
+      </p>
       <p className="mt-1.5 text-[13px] text-slate tabular">{detail}</p>
     </Link>
   );

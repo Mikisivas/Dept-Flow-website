@@ -25,16 +25,17 @@ const REASON_LABEL: Record<string, string> = {
   outside_geofence: "Recorded as outside the lecture hall",
   invalid_or_expired_token: "Recorded as an expired code",
   wrong_code: "Recorded as a wrong code",
-  account_locked: "Recorded as locked — dues not cleared",
+  account_locked: "Account is not active",
   already_submitted: "Recorded as already submitted",
   location_blocked: "Recorded as location blocked in the browser",
 };
 
 export function DisputeList({ disputes }: { disputes: AttendanceDispute[] }) {
   const router = useRouter();
-  const [deciding, setDeciding] = useState<{ dispute: AttendanceDispute; uphold: boolean } | null>(
-    null,
-  );
+  const [deciding, setDeciding] = useState<{
+    dispute: AttendanceDispute;
+    uphold: boolean;
+  } | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = disputes;
@@ -85,10 +86,17 @@ export function DisputeList({ disputes }: { disputes: AttendanceDispute[] }) {
     <>
       <ul className="flex flex-col gap-3">
         {open.map((dispute) => (
-          <li key={dispute.id} className="rounded-lg border border-line bg-surface p-4">
+          <li
+            key={dispute.id}
+            className="rounded-lg border border-line bg-surface p-4"
+          >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-[15px] font-semibold text-ink">{displayNameRegister(dispute)}</p>
-              <p className="text-[13px] text-muted tabular">{formatDateShort(dispute.heldOn)}</p>
+              <p className="text-[15px] font-semibold text-ink">
+                {displayNameRegister(dispute)}
+              </p>
+              <p className="text-[13px] text-muted tabular">
+                {formatDateShort(dispute.heldOn)}
+              </p>
             </div>
             <p className="mt-0.5 text-[13px] text-muted tabular" translate="no">
               {dispute.matricNo} · {dispute.courseCode}
@@ -114,7 +122,10 @@ export function DisputeList({ disputes }: { disputes: AttendanceDispute[] }) {
               <Button onClick={() => setDeciding({ dispute, uphold: false })}>
                 Correct the record
               </Button>
-              <Button variant="ghost" onClick={() => setDeciding({ dispute, uphold: true })}>
+              <Button
+                variant="ghost"
+                onClick={() => setDeciding({ dispute, uphold: true })}
+              >
                 Uphold the rejection
               </Button>
             </div>
@@ -145,14 +156,15 @@ export function DisputeList({ disputes }: { disputes: AttendanceDispute[] }) {
         description={
           deciding?.uphold ? (
             <>
-              The original record stands and their attendance percentage does not change. Your
-              reason is written to the audit log, so the student can be told why.
+              The original record stands and their attendance percentage does
+              not change. Your reason is written to the audit log, so the
+              student can be told why.
             </>
           ) : (
             <>
-              This marks the student as having attended, and their attendance percentage changes
-              immediately. The score before and after, your reason and your name are written to the
-              audit log.
+              This marks the student as having attended, and their attendance
+              percentage changes immediately. The score before and after, your
+              reason and your name are written to the audit log.
             </>
           )
         }
@@ -161,15 +173,22 @@ export function DisputeList({ disputes }: { disputes: AttendanceDispute[] }) {
             ? [
                 { label: "Student", value: deciding.dispute.matricNo },
                 { label: "Course", value: deciding.dispute.courseCode },
-                { label: "Session", value: formatDateShort(deciding.dispute.heldOn) },
+                {
+                  label: "Session",
+                  value: formatDateShort(deciding.dispute.heldOn),
+                },
               ]
             : undefined
         }
         reasonLabel={
-          deciding?.uphold ? "Why is the rejection standing?" : "Why is the record being changed?"
+          deciding?.uphold
+            ? "Why is the rejection standing?"
+            : "Why is the record being changed?"
         }
         reasonHint="Recorded permanently in the audit log."
-        confirmLabel={deciding?.uphold ? "Uphold the rejection" : "Correct the record"}
+        confirmLabel={
+          deciding?.uphold ? "Uphold the rejection" : "Correct the record"
+        }
         working={working}
         onConfirm={decide}
       />

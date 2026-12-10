@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Info, Lock, Wallet } from "lucide-react";
+import { Lock, Wallet } from "lucide-react";
 import type { ComplianceState } from "@/lib/types";
 import { naira } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -28,48 +28,24 @@ type ComplianceBannerProps = {
   className?: string;
 };
 
-export function ComplianceBanner({ state, balanceKobo = 0, className }: ComplianceBannerProps) {
+export function ComplianceBanner({
+  state,
+  balanceKobo = 0,
+  className,
+}: ComplianceBannerProps) {
   if (state === "cleared") return null;
 
   const owed = balanceKobo > 0 ? naira(balanceKobo) : null;
-
-  if (state === "pending_verification") {
-    return (
-      <Banner
-        tone="info"
-        Icon={Info}
-        title="Checking your payment…"
-        body="This can take a few hours. You don't need to do anything — we'll keep checking."
-        className={className}
-      />
-    );
-  }
-
-  // The payment window has closed with a balance outstanding. Deliberately no
-  // "Pay dues" button: paying is shut, and offering a button to a screen that
-  // can only refuse reads as the site being broken rather than as the
-  // department's deadline having passed.
-  if (state === "locked") {
-    return (
-      <Banner
-        tone="danger"
-        Icon={Lock}
-        title={
-          owed
-            ? `Payment has closed with ${owed} outstanding.`
-            : "Payment for this session has closed."
-        }
-        body="Your attendance is unaffected and is still being recorded in full. Speak to the department office about settling the balance — a permit needs both the dues paid and 75% attendance."
-        className={className}
-      />
-    );
-  }
 
   return (
     <Banner
       tone="neutral"
       Icon={Wallet}
-      title={owed ? `You owe ${owed} in departmental dues.` : "Your dues aren't cleared yet."}
+      title={
+        owed
+          ? `You owe ${owed} in departmental dues.`
+          : "Your dues aren't cleared yet."
+      }
       body="This doesn't affect your attendance, which is recorded and counted either way. It does affect your exam permit, which needs the dues paid in full."
       action={{ href: "/dues", label: "Pay dues" }}
       className={className}
@@ -109,10 +85,17 @@ function Banner({
       // Announced, but not interrupting — the student is usually arriving at
       // this screen rather than watching it change.
       aria-live="polite"
-      className={cn("flex flex-col gap-3 rounded-lg border p-4", TONES[tone], className)}
+      className={cn(
+        "flex flex-col gap-3 rounded-lg border p-4",
+        TONES[tone],
+        className,
+      )}
     >
       <div className="flex gap-3">
-        <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", ICON_TONES[tone])} aria-hidden="true" />
+        <Icon
+          className={cn("mt-0.5 h-5 w-5 shrink-0", ICON_TONES[tone])}
+          aria-hidden="true"
+        />
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px] leading-snug font-semibold">{title}</h2>
           <p className="mt-1 text-[14px] leading-relaxed text-slate">{body}</p>

@@ -34,54 +34,55 @@ export async function startDuesPayment(
 ): Promise<StartResult> {
   const db = createServiceClient();
 
-  const { data: student } = ok(await db
-    .from("students")
-    .select("id, matric_no")
-    .eq("id", studentId)
-    .single(), "student");
+  const { data: student } = ok(
+    await db
+      .from("students")
+      .select("id, matric_no")
+      .eq("id", studentId)
+      .single(),
+    "student",
+  );
 
   if (!student) throw new Error("No such student.");
 
-  const { data: session } = ok(await db
-    .from("academic_sessions")
-    .select("id")
-    .eq("is_active", true)
-    .single(), "session");
+  const { data: session } = ok(
+    await db
+      .from("academic_sessions")
+      .select("id")
+      .eq("is_active", true)
+      .single(),
+    "session",
+  );
 
   if (!session) return { outcome: "no_dues_period" };
 
-  const { data: dues } = ok(await db
-    .from("dues_periods")
-    .select("dues_amount_kobo")
-    .eq("academic_session_id", session.id)
-    .maybeSingle(), "dues");
+  const { data: dues } = ok(
+    await db
+      .from("dues_periods")
+      .select("dues_amount_kobo")
+      .eq("academic_session_id", session.id)
+      .maybeSingle(),
+    "dues",
+  );
 
   if (!dues) return { outcome: "no_dues_period" };
 
-  const { data: compliance } = ok(await db
-    .from("compliance_statuses")
-    .select("state")
-    .eq("student_id", studentId)
-    .eq("academic_session_id", session.id)
-    .maybeSingle(), "compliance");
+  const { data: compliance } = ok(
+    await db
+      .from("compliance_statuses")
+      .select("state")
+      .eq("student_id", studentId)
+      .eq("academic_session_id", session.id)
+      .maybeSingle(),
+    "compliance",
+  );
 
   // Charging a student who is already cleared is the one outcome with no way
   // back that does not involve a refund.
   if (compliance?.state === "cleared") return { outcome: "already_cleared" };
 
-  // The portal is not open all session. Once a student is locked, paying is
-  // shut along with recording attendance — the department's deadline is meant
-  // to be a deadline. A grace period reopens both, because it is one lock.
-  //
-  // Checked here and NOT in settlePayment: a transfer begun on day 29 can land
-  // on day 32, and refusing to verify money that has already left a student's
-  // account would take the payment and withhold the clearance.
-  const { data: open } = ok(await db.rpc("is_payment_open", {
-    p_student_id: studentId,
-    p_academic_session_id: session.id,
-  }), "open");
-
-  if (open === false) return { outcome: "window_closed" };
+  // Payment is never closed. Dues matter only when an exam permit is issued,
+  // so a student may pay at any point in the session.
 
   const reference = newReference();
 
@@ -133,7 +134,9 @@ export async function startDuesPayment(
 }
 
 function callbackUrlFor(reference: string): string {
-  const base = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+  const base =
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
+    "http://localhost:3000";
   return `${base}/dues/result?ref=${encodeURIComponent(reference)}`;
 }
 
@@ -165,11 +168,14 @@ export async function settlePayment(
 ): Promise<SettleOutcome> {
   const db = createServiceClient();
 
-  const { data: payment } = ok(await db
-    .from("payments")
-    .select("id, student_id, academic_session_id, amount_kobo, status")
-    .eq("paystack_reference", reference)
-    .maybeSingle(), "payment");
+  const { data: payment } = ok(
+    await db
+      .from("payments")
+      .select("id, student_id, academic_session_id, amount_kobo, status")
+      .eq("paystack_reference", reference)
+      .maybeSingle(),
+    "payment",
+  );
 
   if (!payment) throw new Error("Unknown payment reference.");
   if (expectStudentId && payment.student_id !== expectStudentId) {
@@ -239,7 +245,8 @@ export async function settlePayment(
     })
     .eq("id", payment.id);
 
-  if (paidError) throw new Error(`Could not record the payment: ${paidError.message}`);
+  if (paidError)
+    throw new Error(`Could not record the payment: ${paidError.message}`);
 
   // What a successful payment does is decided in one place, so this route and
   // the bursary counter's manual route cannot drift. It clears the student only
@@ -257,10 +264,13 @@ export async function settlePayment(
     );
   }
 
-  const { data: balance } = ok(await db.rpc("dues_balance_kobo", {
-    p_student_id: payment.student_id,
-    p_academic_session_id: payment.academic_session_id,
-  }), "balance");
+  const { data: balance } = ok(
+    await db.rpc("dues_balance_kobo", {
+      p_student_id: payment.student_id,
+      p_academic_session_id: payment.academic_session_id,
+    }),
+    "balance",
+  );
 
   return {
     status: "success",
@@ -283,23 +293,31 @@ export async function settlePayment(
  * disagree about what is due, and a student refreshing repeatedly cannot turn
  * their own dues page into a way to hammer Paystack.
  */
-export async function reconcilePendingPayments(studentId: string): Promise<void> {
+export async function reconcilePendingPayments(
+  studentId: string,
+): Promise<void> {
   const db = createServiceClient();
 
-  const { data: due } = ok(await db
-    .from("payments")
-    .select("id, paystack_reference")
-    .eq("student_id", studentId)
-    .eq("status", "pending")
-    .not("next_check_at", "is", null)
-    .lte("next_check_at", new Date().toISOString())
-    .order("initialized_at", { ascending: true })
-    .limit(3), "due");
+  const { data: due } = ok(
+    await db
+      .from("payments")
+      .select("id, paystack_reference")
+      .eq("student_id", studentId)
+      .eq("status", "pending")
+      .not("next_check_at", "is", null)
+      .lte("next_check_at", new Date().toISOString())
+      .order("initialized_at", { ascending: true })
+      .limit(3),
+    "due",
+  );
 
   for (const row of due ?? []) {
     try {
       await settlePayment(row.paystack_reference, studentId);
-      await db.rpc("schedule_payment_check", { p_payment_id: row.id, p_answered: true });
+      await db.rpc("schedule_payment_check", {
+        p_payment_id: row.id,
+        p_answered: true,
+      });
     } catch (error) {
       // One unreachable reference must not blank the dues screen. The row is
       // pushed forward and the sweep picks it up.
@@ -307,7 +325,10 @@ export async function reconcilePendingPayments(studentId: string): Promise<void>
       // warn, not error: this is a handled condition on a retry path, and
       // logging it as an error makes Next's dev overlay throw a red card over
       // a page that rendered perfectly well.
-      await db.rpc("schedule_payment_check", { p_payment_id: row.id, p_answered: false });
+      await db.rpc("schedule_payment_check", {
+        p_payment_id: row.id,
+        p_answered: false,
+      });
       console.warn(
         `reconcile deferred for ${row.paystack_reference}: ${(error as Error).message}`,
       );
@@ -321,14 +342,21 @@ export async function reconcilePendingPayments(studentId: string): Promise<void>
  * Read under the student's token, so `payments_self_read` is what scopes it —
  * not the `eq` below, which is there to keep the query small.
  */
-export async function loadPaymentHistory(studentId: string): Promise<PaymentRecord[]> {
+export async function loadPaymentHistory(
+  studentId: string,
+): Promise<PaymentRecord[]> {
   const db = createUserClient(await currentAccessToken());
 
-  const { data } = ok(await db
-    .from("payments")
-    .select("paystack_reference, amount_kobo, status, channel, verified_at, initialized_at")
-    .eq("student_id", studentId)
-    .order("initialized_at", { ascending: false }), "the student's payment history");
+  const { data } = ok(
+    await db
+      .from("payments")
+      .select(
+        "paystack_reference, amount_kobo, status, channel, verified_at, initialized_at",
+      )
+      .eq("student_id", studentId)
+      .order("initialized_at", { ascending: false }),
+    "the student's payment history",
+  );
 
   return (data ?? []).map((row) => ({
     reference: row.paystack_reference,

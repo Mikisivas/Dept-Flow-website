@@ -16,7 +16,7 @@ export function channelIsConfigured(channel: Channel): boolean {
       );
 
     case "sms":
-      return Boolean(process.env.SMS_API_KEY);
+      return Boolean(process.env.SMS_API_KEY && process.env.SMS_DEVICE_ID);
 
     case "web_push":
       return Boolean(
@@ -117,8 +117,6 @@ export async function sendWhatsApp(input: {
           name: input.template,
 
           language: {
-            // Trimmed: a stray space in .env.local becomes "en " and Meta
-            // answers "template does not exist in the translation".
             code: (process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en").trim(),
           },
 
@@ -160,8 +158,6 @@ export async function sendWhatsApp(input: {
         .filter(Boolean)
         .join(" | ");
 
-      // 131049: Meta chose not to deliver a marketing-category message to
-      // this recipient. A Utility template is not subject to that limit.
       const hint =
         metaError?.code === 131049
           ? " | Meta limits marketing templates per recipient; use a Utility template."
@@ -202,7 +198,10 @@ function templateText(text: string): string {
 }
 
 /**
- * SMS through Africa's Talking.
+ * SMS through Textbee (textbee.dev).
+ *
+ * Uses the user's Android phone as an SMS gateway.
+ * Env vars: SMS_API_KEY (Textbee API key), SMS_DEVICE_ID (registered device).
  */
 export async function sendSms(input: {
   to: string;
@@ -224,78 +223,60 @@ export async function sendSms(input: {
     return { status: "sent", providerRef: null };
   }
 
-  const username = process.env.SMS_USERNAME;
+  const deviceId = process.env.SMS_DEVICE_ID;
 
-  if (!username) {
+  if (!deviceId) {
     return {
       status: "failed",
-      error: "SMS_USERNAME is not set.",
+      error: "SMS_DEVICE_ID is not set.",
     };
   }
 
-  const sandbox = process.env.SMS_SANDBOX === "true";
-
-  const host = sandbox
-    ? "api.sandbox.africastalking.com"
-    : "api.africastalking.com";
-
-  const form = new URLSearchParams({
-    username,
-    to: input.to,
-    message: input.body,
-  });
-
-  if (process.env.SMS_SENDER_ID) {
-    form.set("from", process.env.SMS_SENDER_ID);
-  }
+  const url = `https://api.textbee.dev/api/v1/gateway/devices/${deviceId}/send-sms`;
 
   try {
-    const response = await fetch(`https://${host}/version1/messaging`, {
+    const response = await fetch(url, {
       method: "POST",
 
       headers: {
-        apiKey: process.env.SMS_API_KEY!,
-        Accept: "application/json",
-        "Content-Type": "application/x-www-form-urlencoded",
+        "x-api-key": process.env.SMS_API_KEY!,
+        "Content-Type": "application/json",
       },
 
-      body: form,
+      body: JSON.stringify({
+        recipients: [input.to],
+        message: input.body,
+      }),
 
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(15_000),
     });
 
     const body = (await response.json().catch(() => null)) as {
-      SMSMessageData?: {
-        Recipients?: Array<{
-          status?: string;
-          statusCode?: number;
-          messageId?: string;
-        }>;
+      success?: boolean;
+      data?: {
+        messageId?: string;
+        status?: string;
       };
+      message?: string;
     } | null;
 
     if (!response.ok) {
       return {
         status: "failed",
-        error: `SMS refused it: HTTP ${response.status}`,
+        error: `SMS refused it: ${body?.message ?? `HTTP ${response.status}`}`,
       };
     }
 
-    const recipient = body?.SMSMessageData?.Recipients?.[0];
-
-    if (!recipient || ![100, 101, 102].includes(recipient.statusCode ?? -1)) {
+    if (body?.success === false) {
       return {
         status: "failed",
-
-        error: `SMS refused it: ${
-          recipient?.status ?? "no recipient returned"
-        }`,
+        error: `SMS refused it: ${body.message ?? "unknown error"}`,
       };
     }
 
     return {
       status: "sent",
-      providerRef: recipient.messageId ?? null,
+      providerRef: body?.data?.messageId ?? null,
     };
   } catch (error) {
     return {
